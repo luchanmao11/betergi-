@@ -317,8 +317,9 @@ class OverlayWindowController(
             if (expanded && (right - left != oldRight - oldLeft || bottom - top != oldBottom - oldTop)) clampToScreen(lp)
         }
         windowManager.addView(root, lp)
-        val mode = prefs.getInt(KEY_STATUS_MODE, if (prefs.getBoolean(KEY_LOG_VISIBLE, false)) 2 else 0)
-        logExpanded = mode == 2; setLogWindowVisible(mode != 0, persist = false)
+        // 启动时不再自动展开日志窗（会整块盖住游戏），需要时点日志按钮再打开。
+        logExpanded = false
+        setLogWindowVisible(false, persist = false)
         settingsRepository.addListener(settingsListener); startScreenWatch(); a11yWarningReady = false; registerA11yReceiver()
         mainHandler.postDelayed(refreshA11ySoon, 400); mainHandler.postDelayed(refreshA11yLater, 2000)
         root.post { resizePanel(); rememberScreen(); clampToScreen(lp); if (!expanded) snapToEdge(lp, false); scheduleIdleFade() }
