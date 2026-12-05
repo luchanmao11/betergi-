@@ -85,6 +85,11 @@
       "type": "TemplateMatch",
       "template": "katherine_prompt.png",
       "threshold": 0.8
+    },
+    "BookEntry": {
+      "type": "TemplateMatch",
+      "template": "book_entry.png",
+      "threshold": 0.8
     }
   }
 }
