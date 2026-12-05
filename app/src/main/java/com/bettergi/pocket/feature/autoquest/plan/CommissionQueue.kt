@@ -55,6 +55,14 @@ class CommissionQueue(
         current = null
     }
 
+    /** 直接放弃当前委托（例如委托库没有对应流程），不计重试。 */
+    fun skipCurrent(reason: String?) {
+        val item = current ?: return
+        item.lastError = reason
+        item.state = Item.State.SKIPPED
+        current = null
+    }
+
     /** 检查当前委托是否超时；超时按失败处理并返回 true。 */
     fun checkTimeout(nowMs: Long): Boolean {
         val item = current ?: return false
