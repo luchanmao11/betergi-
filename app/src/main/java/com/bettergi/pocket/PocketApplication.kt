@@ -11,6 +11,7 @@ import com.bettergi.pocket.pathing.map.AndroidMapAssetSource
 import com.bettergi.pocket.pathing.map.MapManager
 import com.bettergi.pocket.recognition.ocr.OcrFactory
 import com.bettergi.pocket.recognition.opencv.OpenCvRuntime
+import com.bettergi.pocket.util.PocketLog
 import java.io.File
 
 class PocketApplication : Application() {
@@ -20,6 +21,8 @@ class PocketApplication : Application() {
         if (currentProcessName() != packageName) return
         // 只准备主进程的统计配置；SDK 在用户授权且进入应用后才启动。
         BaiduAnalytics.prepare(this)
+        PocketLog.init(this)
+        PocketLog.i(TAG, "应用启动：PATHING_ENABLED=${BuildConfig.PATHING_ENABLED}")
         if (!OpenCvRuntime.ensureLoaded()) {
             Log.e(TAG, "OpenCV initialization failed")
         }

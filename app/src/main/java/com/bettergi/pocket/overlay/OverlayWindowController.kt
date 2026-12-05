@@ -48,6 +48,7 @@ import com.bettergi.pocket.BuildConfig
 import com.bettergi.pocket.analytics.BaiduAnalytics
 import com.bettergi.pocket.bilibili.BilibiliSpaceOpener
 import com.bettergi.pocket.feature.autopick.AutoPickFeature
+import com.bettergi.pocket.util.PocketLog
 import com.bettergi.pocket.feature.autoskip.AutoSkipEvents
 import com.bettergi.pocket.genshin.GenshinLaunchResult
 import com.bettergi.pocket.genshin.GenshinLauncher
@@ -654,7 +655,12 @@ class OverlayWindowController(
     }
 
     fun log(message: String, level: LogLevel = LogLevel.Info) {
-        Log.i(TAG, message); appendLog(message, level)
+        when (level) {
+            LogLevel.Warning -> PocketLog.w(TAG, message)
+            LogLevel.Error -> PocketLog.e(TAG, message)
+            else -> PocketLog.i(TAG, message)
+        }
+        appendLog(message, level)
     }
 
     fun setPathingRunning(running: Boolean) { mainHandler.post {

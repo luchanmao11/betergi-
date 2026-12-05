@@ -40,6 +40,7 @@ import com.bettergi.pocket.pathing.settings.PathingSettingsRepository
 import com.bettergi.pocket.recognition.RecognitionAssets
 import com.bettergi.pocket.settings.TriggerSettings
 import com.bettergi.pocket.settings.TriggerSettingsRepository
+import com.bettergi.pocket.util.PocketLog
 import com.bettergi.pocket.trigger.TriggerEngine
 
 class TriggerForegroundService : Service() {
@@ -319,6 +320,7 @@ class TriggerForegroundService : Service() {
             overlayController.log("地图追踪未启用，无法导航到凯瑟琳")
             return
         }
+        PocketLog.i(TAG, "凯瑟琳导航：开始")
         if (!::pathingController.isInitialized) {
             overlayController.log("路径控制器未初始化")
             return
@@ -340,9 +342,11 @@ class TriggerForegroundService : Service() {
         }
         val check = pathingController.preflight()
         if (!check.ready) {
+            PocketLog.w(TAG, "凯瑟琳导航：前置未满足 " + (check.reason ?: ""))
             overlayController.setPathingStatus(check.reason ?: "前置未满足")
             return
         }
+        PocketLog.i(TAG, "凯瑟琳导航：路线 " + katherineFile.name + "，启动")
         pathingRouteStore.useFile(katherineFile)
         pathingController.startRoute()
     }

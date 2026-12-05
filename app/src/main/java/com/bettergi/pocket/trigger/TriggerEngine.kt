@@ -10,6 +10,7 @@ import com.bettergi.pocket.input.AutomationController
 import com.bettergi.pocket.pathing.TaskGate
 import com.bettergi.pocket.recognition.CaptureContent
 import com.bettergi.pocket.settings.TriggerSettingsRepository
+import com.bettergi.pocket.util.PocketLog
 
 class TriggerEngine(
     private val settingsRepository: TriggerSettingsRepository,
@@ -96,7 +97,7 @@ class TriggerEngine(
                 }
                 emitter.flushTo(actionController)
             } catch (e: Exception) {
-                Log.e(TAG, "recognize frame failed", e)
+                PocketLog.e(TAG, "recognize frame failed", e)
             }
 
             handler.postDelayed(this, TICK_INTERVAL_MS)
