@@ -1,0 +1,85 @@
+{
+  "version": 1,
+  "objects": {
+    "QuestPanel": {
+      "type": "TemplateMatch",
+      "template": "quest_panel.png",
+      "threshold": 0.8
+    },
+    "AcceptAll": {
+      "type": "TemplateMatch",
+      "template": "accept_all.png",
+      "threshold": 0.8
+    },
+    "KatherineTalk": {
+      "type": "TemplateMatch",
+      "template": "katherine_talk.png",
+      "threshold": 0.8
+    },
+    "TalkContinue": {
+      "type": "TemplateMatch",
+      "template": "talk_continue.png",
+      "threshold": 0.8
+    },
+    "ClaimReward": {
+      "type": "TemplateMatch",
+      "template": "claim_reward.png",
+      "threshold": 0.8
+    },
+    "ReDispatch": {
+      "type": "TemplateMatch",
+      "template": "re_dispatch.png",
+      "threshold": 0.8
+    },
+    "HpBar": {
+      "type": "TemplateMatch",
+      "template": "hp_bar.png",
+      "threshold": 0.8
+    },
+    "MainUi": {
+      "type": "TemplateMatch",
+      "template": "main_paimon.png",
+      "threshold": 0.8
+    },
+    "MainPaimon": {
+      "type": "TemplateMatch",
+      "template": "main_paimon.png",
+      "threshold": 0.8
+    },
+    "Handbook": {
+      "type": "TemplateMatch",
+      "template": "handbook.png",
+      "threshold": 0.8
+    },
+    "CommissionTab": {
+      "type": "TemplateMatch",
+      "template": "commission_tab.png",
+      "threshold": 0.8
+    },
+    "PanelClose": {
+      "type": "TemplateMatch",
+      "template": "panel_close.png",
+      "threshold": 0.8
+    },
+    "DispatchSelect": {
+      "type": "TemplateMatch",
+      "template": "dispatch_select.png",
+      "threshold": 0.8
+    },
+    "DispatchChar": {
+      "type": "TemplateMatch",
+      "template": "dispatch_char.png",
+      "threshold": 0.8
+    },
+    "DispatchConfirm": {
+      "type": "TemplateMatch",
+      "template": "dispatch_confirm.png",
+      "threshold": 0.8
+    },
+    "CannotReceive": {
+      "type": "TemplateMatch",
+      "template": "cannot_receive.png",
+      "threshold": 0.8
+    }
+  }
+}

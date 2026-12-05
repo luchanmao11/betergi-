@@ -1,0 +1,489 @@
+package com.bettergi.pocket.service
+
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.app.Service
+import android.content.Intent
+import android.content.pm.ServiceInfo
+import android.os.Build
+import android.os.IBinder
+import android.util.Log
+import android.widget.Toast
+import com.bettergi.pocket.BuildConfig
+import com.bettergi.pocket.MainActivity
+import com.bettergi.pocket.R
+import com.bettergi.pocket.capture.CapturePermissionActivity
+import com.bettergi.pocket.capture.ScreenCaptureController
+import com.bettergi.pocket.feature.autopick.AutoPickFeature
+import com.bettergi.pocket.feature.autoskip.AutoSkipFeature
+import com.bettergi.pocket.feature.autoquest.AutoQuestFeature
+import com.bettergi.pocket.genshin.GenshinLaunchMonitor
+import com.bettergi.pocket.genshin.GenshinLauncher
+import com.bettergi.pocket.input.AccessibilityAutomationController
+import com.bettergi.pocket.input.InputAccessibilityService
+import com.bettergi.pocket.overlay.OverlayWindowController
+import com.bettergi.pocket.pathing.PathingController
+import com.bettergi.pocket.pathing.PathingLayout
+import com.bettergi.pocket.pathing.ui.PathingWindow
+import com.bettergi.pocket.pathing.PathingPreflight
+import com.bettergi.pocket.pathing.executor.ScreenCaptureFrameSource
+import com.bettergi.pocket.pathing.input.PassthroughTouchClient
+import com.bettergi.pocket.pathing.map.MapManager
+import com.bettergi.pocket.pathing.settings.PathingRouteStore
+import java.io.File
+import com.bettergi.pocket.pathing.tp.UnavailableBigMapUi
+import com.bettergi.pocket.pathing.vision.PhoneHud
+import com.bettergi.pocket.pathing.vision.UnavailablePathingVision
+import com.bettergi.pocket.pathing.settings.PathingSettingsRepository
+import com.bettergi.pocket.recognition.RecognitionAssets
+import com.bettergi.pocket.settings.TriggerSettings
+import com.bettergi.pocket.settings.TriggerSettingsRepository
+import com.bettergi.pocket.trigger.TriggerEngine
+
+class TriggerForegroundService : Service() {
+    private lateinit var settingsRepository: TriggerSettingsRepository
+    private lateinit var captureController: ScreenCaptureController
+    private lateinit var overlayController: OverlayWindowController
+    private lateinit var genshinLauncher: GenshinLauncher
+    private lateinit var genshinLaunchMonitor: GenshinLaunchMonitor
+    private lateinit var recognitionAssets: RecognitionAssets
+    private var phoneHud: PhoneHud? = null
+    private lateinit var engine: TriggerEngine
+    private lateinit var pathingController: PathingController
+    private lateinit var pathingSettingsRepository: PathingSettingsRepository
+    private lateinit var pathingRouteStore: PathingRouteStore
+    private lateinit var pathingWindow: PathingWindow
+    private val debugRecoveryRequested = java.util.concurrent.atomic.AtomicBoolean(false)
+
+    @Volatile
+    private var requestingCapturePermission = false
+
+    @Volatile
+    private var shutDown = false
+
+    private val settingsListener: (TriggerSettings) -> Unit = { settings ->
+        if (settings.screenShareEnabled) {
+            if (!captureController.isRunning()) {
+                requestCapturePermission()
+            }
+            engine.start()
+        } else {
+            stopScreenShare()
+        }
+    }
+
+    override fun onCreate() {
+        super.onCreate()
+        settingsRepository = TriggerSettingsRepository(applicationContext)
+        captureController = ScreenCaptureController(applicationContext) {
+            if (settingsRepository.get().screenShareEnabled) {
+                settingsRepository.setScreenShareEnabled(false)
+                Toast.makeText(
+                    applicationContext,
+                    "屏幕共享已停止，可能被其他录制应用占用",
+                    Toast.LENGTH_SHORT,
+                ).show()
+                if (::overlayController.isInitialized) overlayController.showCaptureInterrupted()
+            }
+        }
+        genshinLauncher = GenshinLauncher(applicationContext)
+        overlayController = OverlayWindowController(
+            applicationContext,
+            settingsRepository,
+            genshinLauncher = genshinLauncher,
+            onExit = {
+                val stop = Intent(this, TriggerForegroundService::class.java).apply {
+                    action = ACTION_STOP
+                }
+                startService(stop)
+            },
+        )
+        genshinLaunchMonitor = GenshinLaunchMonitor(
+            settingsRepository = settingsRepository,
+            launcher = genshinLauncher,
+            isGenshinInForeground = { InputAccessibilityService.isGenshinInForeground() },
+            canAutoLaunch = { !requestingCapturePermission && !shutDown },
+        )
+        recognitionAssets = RecognitionAssets(applicationContext.assets)
+        engine = TriggerEngine(
+            settingsRepository = settingsRepository,
+            captureController = captureController,
+            features = listOf(
+                AutoPickFeature(),
+                AutoSkipFeature(recognitionAssets, overlayController),
+                AutoQuestFeature(
+                    assets = recognitionAssets,
+                    overlay = overlayController,
+                    navigateToKatherine = { goToKatherineRoute() },
+                    isNavigating = { ::pathingController.isInitialized && pathingController.isRouteRunning() },
+                    stopNavigate = { if (::pathingController.isInitialized) pathingController.stop() },
+                ),
+            ),
+            actionController = AccessibilityAutomationController(overlayController),
+        )
+        if (BuildConfig.PATHING_ENABLED) initializePathing()
+        settingsRepository.addListener(settingsListener)
+        genshinLaunchMonitor.start()
+    }
+
+    private fun initializePathing() {
+        pathingSettingsRepository = PathingSettingsRepository(applicationContext)
+        pathingRouteStore = PathingRouteStore(applicationContext)
+        phoneHud = loadPhoneHud(recognitionAssets)
+        pathingController = PathingController(
+            frames = ScreenCaptureFrameSource(captureController),
+            partyAssets = applicationContext.assets,
+            loadLayout = {
+                val assets = MapManager.assets ?: error("地图资源未初始化")
+                PathingLayout.load(assets)
+            },
+            genshinInForeground = { InputAccessibilityService.isGenshinInForeground() },
+            log = { message -> overlayController.log(message) },
+            onReadoutChanged = { running -> overlayController.setPathingRunning(running) },
+            onStatus = { text -> overlayController.setPathingStatus(text) },
+            onRouteChanged = { running ->
+                overlayController.setRouteRunning(running)
+                if (!running) debugRecoveryRequested.set(false)
+            },
+            captureSize = { captureController.capturedSize() },
+            pathingSettings = { pathingSettingsRepository.get() },
+            loadRoutes = { pathingRouteStore.readRoutes() },
+            vision = phoneHud ?: UnavailablePathingVision,
+            bigMap = phoneHud ?: UnavailableBigMapUi,
+            touch = PassthroughTouchClient(overlayController),
+            onProgress = { overlayController.updateProgress(it) },
+            requestRecovery = { BuildConfig.DEBUG && debugRecoveryRequested.compareAndSet(true, false) },
+        )
+        pathingWindow = PathingWindow(
+            base = this,
+            store = pathingRouteStore,
+            settings = pathingSettingsRepository,
+            onExecute = { pathingController.startRoute() },
+            onToggleReadout = { pathingController.toggleReadout() },
+            isReadoutRunning = { pathingController.isReadoutRunning() },
+            log = { overlayController.log(it) },
+            preflight = { pathingController.preflight() },
+            fix = { check -> when (check.action) {
+                PathingPreflight.Action.Accessibility -> InputAccessibilityService.ensureEnabled(this)
+                PathingPreflight.Action.ScreenShare -> settingsRepository.setScreenShareEnabled(true)
+                null -> Unit
+            } },
+            isRouteRunning = { pathingController.isRouteRunning() },
+            onSelectionChanged = { refreshPathingPanel() },
+            onShowRunning = { overlayController.expandStatusBar() },
+        )
+        overlayController.onPathingStart = {
+            if (!pathingRouteStore.hasSelection()) { pathingWindow.show(); true } else {
+                val check = pathingController.preflight()
+                if (check.ready) { pathingController.startRoute(); true }
+                else { overlayController.setPathingStatus(check.reason!!); false }
+            }
+        }
+        overlayController.onPathingOpen = { pathingWindow.show() }
+        overlayController.onPathingStop = { pathingController.stop() }
+    }
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        when (intent?.action) {
+            ACTION_START -> {
+                startInForeground(sharing = captureController.isRunning())
+                overlayController.show()
+                refreshPathingPanel()
+                InputAccessibilityService.promptIfDisconnected(applicationContext)
+            }
+            ACTION_PATHING_ROUTE -> refreshPathingPanel()
+            ACTION_DEBUG_READOUT -> if (BuildConfig.DEBUG && BuildConfig.PATHING_ENABLED) {
+                Log.d(TAG, "debug: start readout")
+                if (!captureController.isRunning()) {
+                    Log.w(TAG, "debug: screen capture is not running")
+                }
+                startInForeground(sharing = captureController.isRunning())
+                overlayController.show()
+                pathingController.startReadout()
+            }
+            ACTION_DEBUG_ROUTE -> if (BuildConfig.DEBUG && BuildConfig.PATHING_ENABLED) {
+                val path = intent.getStringExtra(EXTRA_ROUTE_PATH)
+                val file = path?.let(::File)
+                Log.i(TAG, "debug route path=$path exists=${file?.isFile == true}")
+                if (file == null || !file.isFile) {
+                    overlayController.log("找不到路线文件：${path ?: "未指定"}")
+                } else {
+                    debugRecoveryRequested.set(intent.getBooleanExtra(EXTRA_DEBUG_RECOVERY, false) && !pathingController.isRouteRunning())
+                    pathingRouteStore.useFile(file)
+                    overlayController.log("调试路线 ${file.name}")
+                    pathingController.startRoute()
+                }
+            }
+            ACTION_DEBUG_PATHING_STOP -> if (BuildConfig.DEBUG && BuildConfig.PATHING_ENABLED) {
+                Log.d(TAG, "debug: stop pathing")
+                pathingController.stop()
+            }
+            ACTION_DEBUG_HUD -> if (BuildConfig.DEBUG && BuildConfig.PATHING_ENABLED) {
+                Thread({ debugHudSnapshot() }, "HudDiagnostic").start()
+            }
+            ACTION_DEBUG_CAPTURE -> if (BuildConfig.DEBUG) {
+                Log.d(TAG, "debug: request capture permission")
+                startInForeground(sharing = captureController.isRunning())
+                overlayController.show()
+                requestCapturePermission()
+            }
+            ACTION_STOP -> {
+                shutdown()
+                stopSelf()
+            }
+            ACTION_CAPTURE_RESULT -> {
+                requestingCapturePermission = false
+                val resultCode = intent.getIntExtra(EXTRA_RESULT_CODE, 0)
+                val resultData =
+                    if (Build.VERSION.SDK_INT >= 33) {
+                        intent.getParcelableExtra(EXTRA_RESULT_DATA, Intent::class.java)
+                    } else {
+                        @Suppress("DEPRECATION")
+                        intent.getParcelableExtra(EXTRA_RESULT_DATA)
+                    }
+                Log.d(
+                    TAG,
+                    "capture result code=$resultCode data=${resultData != null} enabled=${settingsRepository.get().screenShareEnabled}",
+                )
+                val enabled = settingsRepository.get().screenShareEnabled
+                if (!enabled && !BuildConfig.DEBUG) {
+                    captureController.stop()
+                    startInForeground(sharing = false)
+                    return START_STICKY
+                }
+                if (resultData != null) {
+                    startInForeground(sharing = true)
+                    captureController.start(resultCode, resultData)
+                    if (!enabled) {
+                        // 调试入口可能绕过开关；开始捕获后补写开关，监听器此时只会启动引擎。
+                        settingsRepository.setScreenShareEnabled(true)
+                    }
+                    engine.start()
+                    InputAccessibilityService.ensureEnabled(applicationContext)
+                    Log.d(TAG, "capture started running=${captureController.isRunning()}")
+                } else {
+                    settingsRepository.setScreenShareEnabled(false)
+                }
+            }
+            ACTION_CAPTURE_DENIED -> {
+                Log.d(TAG, "capture denied")
+                requestingCapturePermission = false
+                settingsRepository.setScreenShareEnabled(false)
+            }
+        }
+        return START_STICKY
+    }
+
+    override fun onDestroy() {
+        settingsRepository.removeListener(settingsListener)
+        shutdown()
+        super.onDestroy()
+    }
+
+    override fun onBind(intent: Intent?): IBinder? = null
+
+    private fun shutdown() {
+        if (shutDown) return
+        shutDown = true
+        InputAccessibilityService.cancelRecoverCheck()
+        genshinLaunchMonitor.stop()
+        if (::pathingController.isInitialized) {
+            pathingController.stop()
+        }
+        if (::pathingWindow.isInitialized) pathingWindow.release()
+        engine.release()
+        captureController.stop()
+        overlayController.hide()
+        stopForeground(STOP_FOREGROUND_REMOVE)
+    }
+
+    private fun stopScreenShare() {
+        requestingCapturePermission = false
+        if (::pathingController.isInitialized) {
+            pathingController.stop()
+        }
+        engine.stop()
+        captureController.stop()
+        if (!shutDown) {
+            startInForeground(sharing = false)
+        }
+    }
+
+    /** 选到"凯瑟琳传送"路线并启动地图追踪；路线文件不存在只打日志。
+     *  路线文件放 <getExternalFilesDir>/pathing-routes/katherine.route，
+     *  或把下面 katherineFile 改成你那条固定路线的绝对路径即可。 */
+    private fun goToKatherineRoute() {
+        if (!BuildConfig.PATHING_ENABLED) {
+            overlayController.log("地图追踪未启用，无法导航到凯瑟琳")
+            return
+        }
+        if (!::pathingController.isInitialized) {
+            overlayController.log("路径控制器未初始化")
+            return
+        }
+        val routeDir = File(getExternalFilesDir(null), "pathing-routes")
+        val katherineFile = File(routeDir, "katherine.route")
+        if (!katherineFile.isFile) {
+            overlayController.log("未找到凯瑟琳路线文件：" + katherineFile.absolutePath)
+            return
+        }
+        val check = pathingController.preflight()
+        if (!check.ready) {
+            overlayController.setPathingStatus(check.reason ?: "前置未满足")
+            return
+        }
+        pathingRouteStore.useFile(katherineFile)
+        pathingController.startRoute()
+    }
+
+    private fun refreshPathingPanel() {
+        if (!::pathingRouteStore.isInitialized || !::pathingSettingsRepository.isInitialized) return
+        overlayController.showPathing(pathingRouteStore.label(), pathingRouteStore.hasSelection())
+    }
+
+    private fun requestCapturePermission() {
+        if (requestingCapturePermission) return
+        requestingCapturePermission = true
+        val intent = Intent(this, CapturePermissionActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        startActivity(intent)
+    }
+
+    private fun startInForeground(sharing: Boolean) {
+        createNotificationChannelIfNeeded()
+        val notification = buildNotification(sharing)
+        if (Build.VERSION.SDK_INT >= 29) {
+            val serviceType =
+                if (sharing) {
+                    ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION
+                } else {
+                    ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
+                }
+            startForeground(NOTIFICATION_ID, notification, serviceType)
+        } else {
+            startForeground(NOTIFICATION_ID, notification)
+        }
+    }
+
+    private fun buildNotification(sharing: Boolean): Notification {
+        val openIntent = Intent(this, MainActivity::class.java)
+        val pendingIntent = PendingIntent.getActivity(
+            this,
+            0,
+            openIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+        val text = if (sharing) "正在共享屏幕" else "点悬浮球可开启共享屏幕"
+        return if (Build.VERSION.SDK_INT >= 26) {
+            Notification.Builder(this, NOTIFICATION_CHANNEL_ID)
+                .setContentTitle("更好的原神")
+                .setContentText(text)
+                .setSmallIcon(R.mipmap.ic_launcher)
+                .setContentIntent(pendingIntent)
+                .setOngoing(true)
+                .build()
+        } else {
+            @Suppress("DEPRECATION")
+            Notification.Builder(this)
+                .setContentTitle("更好的原神")
+                .setContentText(text)
+                .setSmallIcon(R.mipmap.ic_launcher)
+                .setContentIntent(pendingIntent)
+                .setOngoing(true)
+                .build()
+        }
+    }
+
+    /** Debug 广播仅供真机复核：不点击游戏、不改变功能开关。 */
+    private fun debugHudSnapshot() {
+        if (com.bettergi.pocket.pathing.TaskGate.exclusiveRunning) return
+        val frame = captureController.acquireLatestBgr() ?: run {
+            Log.w(TAG, "HUD diagnostic: no captured frame")
+            return
+        }
+        try {
+            val assets = recognitionAssets
+            val source = com.bettergi.pocket.pathing.map.AndroidMapAssetSource(applicationContext.assets)
+            val layout = PathingLayout.load(source)
+            val hud = phoneHud ?: error("HUD 模板未加载")
+            val geometry = com.bettergi.pocket.recognition.area.GameUiCalibration.current
+            val report = org.json.JSONObject()
+                .put("geometry", geometry.toString())
+                .put("mainUi", hud.isInMainUi(frame.bgr))
+                .put("bigMap", hud.isInBigMap(frame.bgr))
+                .put("closeButton", hud.closeButton(frame.bgr).toString())
+                .put("zoom", hud.zoomLevel(frame.bgr))
+                .put("miniMap", layout.miniMap?.let {
+                    com.bettergi.pocket.pathing.minimap.MiniMapLocator(it).nativeRect(frame.width, frame.height)
+                }.toString())
+            com.bettergi.pocket.recognition.CaptureContent.fromBgr(frame.bgr.clone(), frame.width, frame.height).use { content ->
+                report.put("dialogue", com.bettergi.pocket.feature.autoskip.isDialogueScene(content, assets))
+                val icon = assets.get("AutoSkip", "ChatIcon", content.captureRectArea)
+                report.put("chatIcons", content.findMulti(icon).map { it.centerOnNativeCapture().toString() }.toString())
+            }
+            if (report.optBoolean("mainUi")) {
+                val catalog = com.bettergi.pocket.pathing.party.AvatarCatalog.load(applicationContext.assets)
+                com.bettergi.pocket.pathing.party.NcnnAvatarClassifier(applicationContext.assets, catalog).use { classifier ->
+                    report.put("party", com.bettergi.pocket.pathing.party.PartyRecognition(layout, classifier)
+                        .recognize(frame.bgr)?.visible?.map { "${it.avatar.name}:${it.bounds}" }.toString())
+                }
+            }
+            val dir = File(getExternalFilesDir(null), "hud-diagnostic").apply { mkdirs() }
+            org.opencv.imgcodecs.Imgcodecs.imwrite(File(dir, "screen.png").absolutePath, frame.bgr)
+            File(dir, "report.json").writeText(report.toString(2), Charsets.UTF_8)
+            Log.i(TAG, "HUD diagnostic: $report")
+        } catch (e: Exception) {
+            Log.e(TAG, "HUD diagnostic failed", e)
+        } finally { frame.bgr.release() }
+    }
+
+    private fun loadPhoneHud(recognitionAssets: RecognitionAssets): PhoneHud? {
+        return try {
+            val source = MapManager.assets ?: return null
+            PhoneHud.load(applicationContext.assets, PathingLayout.load(source), recognitionAssets)
+        } catch (e: Exception) {
+            Log.w(TAG, "地图追踪界面模板没有加载", e)
+            null
+        }
+    }
+
+    private fun createNotificationChannelIfNeeded() {
+        if (Build.VERSION.SDK_INT < 26) return
+        val manager = getSystemService(NotificationManager::class.java)
+        val existing = manager.getNotificationChannel(NOTIFICATION_CHANNEL_ID)
+        if (existing != null) return
+        val channel = NotificationChannel(
+            NOTIFICATION_CHANNEL_ID,
+            "BetterGIPocket",
+            NotificationManager.IMPORTANCE_LOW,
+        )
+        manager.createNotificationChannel(channel)
+    }
+
+    companion object {
+        const val ACTION_START = "com.bettergi.pocket.action.START"
+        const val ACTION_STOP = "com.bettergi.pocket.action.STOP"
+        const val ACTION_CAPTURE_RESULT = "com.bettergi.pocket.action.CAPTURE_RESULT"
+        const val ACTION_CAPTURE_DENIED = "com.bettergi.pocket.action.CAPTURE_DENIED"
+        const val ACTION_PATHING_ROUTE = "com.bettergi.pocket.action.PATHING_ROUTE"
+
+        /** 仅 Debug：ADB 广播直接启动坐标显示/停止，便于真机回归。 */
+        const val ACTION_DEBUG_READOUT = "com.bettergi.pocket.debug.PATHING_READOUT"
+        const val ACTION_DEBUG_PATHING_STOP = "com.bettergi.pocket.debug.PATHING_STOP"
+        const val ACTION_DEBUG_HUD = "com.bettergi.pocket.action.DEBUG_HUD"
+        const val ACTION_DEBUG_CAPTURE = "com.bettergi.pocket.debug.CAPTURE"
+        const val ACTION_DEBUG_ROUTE = "com.bettergi.pocket.debug.PATHING_ROUTE"
+        const val EXTRA_DEBUG_RECOVERY = "force_recovery"
+        const val EXTRA_ROUTE_PATH = "extra_route_path"
+
+        private const val TAG = "BetterGIPocket"
+
+        const val EXTRA_RESULT_CODE = "extra_result_code"
+        const val EXTRA_RESULT_DATA = "extra_result_data"
+
+        private const val NOTIFICATION_CHANNEL_ID = "bettergi_pocket_trigger"
+        private const val NOTIFICATION_ID = 1001
+    }
+}
