@@ -32,6 +32,12 @@ val includePathing = providers.gradleProperty("includePathing").orElse("true").g
     require(it == "true" || it == "false") { "includePathing 必须为 true 或 false" }
     it.toBoolean()
 }
+// arm64 宿主机没有官方 NDK 工具链时，可用已有完整包的 libpocket_ncnn.so 走预编译库，
+// 跳过 CMake 原生编译：-PprebuiltNcnn=true（需把 so 放在 app/src/main/jniLibs/arm64-v8a/）。
+val prebuiltNcnn = providers.gradleProperty("prebuiltNcnn").orElse("false").get().let {
+    require(it == "true" || it == "false") { "prebuiltNcnn 必须为 true 或 false" }
+    it.toBoolean()
+}
 val liteAssetsDir = layout.buildDirectory.dir("generated/liteAssets")
 val prepareLiteAssets by tasks.registering(Sync::class) {
     from("src/main/assets")
@@ -94,14 +100,17 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
-    ndkVersion = "28.2.13676358"
-    if (includePathing) {
+    if (includePathing && !prebuiltNcnn) {
+        ndkVersion = "28.2.13676358"
         externalNativeBuild {
             cmake {
                 path = file("src/main/cpp/CMakeLists.txt")
                 version = "3.22.1"
             }
         }
+    }
+    if (prebuiltNcnn) {
+        sourceSets.getByName("main").jniLibs.srcDir("src/main/jniLibs")
     }
 
     buildTypes {

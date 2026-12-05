@@ -326,8 +326,17 @@ class TriggerForegroundService : Service() {
         val routeDir = File(getExternalFilesDir(null), "pathing-routes")
         val katherineFile = File(routeDir, "katherine.route")
         if (!katherineFile.isFile) {
-            overlayController.log("未找到凯瑟琳路线文件：" + katherineFile.absolutePath)
-            return
+            // 首次使用时从内置资源释放一条冒险家协会路线（默认须弥；换地区改常量即可）。
+            try {
+                routeDir.mkdirs()
+                assets.open(KATHERINE_ROUTE_ASSET).use { input ->
+                    katherineFile.outputStream().use { output -> input.copyTo(output) }
+                }
+                overlayController.log("已释放内置凯瑟琳路线：" + katherineFile.name)
+            } catch (e: Exception) {
+                overlayController.log("未找到凯瑟琳路线文件：" + katherineFile.absolutePath)
+                return
+            }
         }
         val check = pathingController.preflight()
         if (!check.ready) {
@@ -468,6 +477,9 @@ class TriggerForegroundService : Service() {
         const val ACTION_CAPTURE_RESULT = "com.bettergi.pocket.action.CAPTURE_RESULT"
         const val ACTION_CAPTURE_DENIED = "com.bettergi.pocket.action.CAPTURE_DENIED"
         const val ACTION_PATHING_ROUTE = "com.bettergi.pocket.action.PATHING_ROUTE"
+
+        /** 内置凯瑟琳路线：assets/pathing/autoquest/ 下的冒险家协会路线。 */
+        private const val KATHERINE_ROUTE_ASSET = "pathing/autoquest/冒险家协会_须弥.json"
 
         /** 仅 Debug：ADB 广播直接启动坐标显示/停止，便于真机回归。 */
         const val ACTION_DEBUG_READOUT = "com.bettergi.pocket.debug.PATHING_READOUT"
