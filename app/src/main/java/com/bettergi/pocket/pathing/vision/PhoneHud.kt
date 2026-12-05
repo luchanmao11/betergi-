@@ -40,6 +40,7 @@ class PhoneHud(
     private val layout: PathingLayout,
     private val dialogue: DialogueReader? = null,
     private val regionTitle: Mat? = null,
+    private val teleportButtonV2: Mat? = null,
 ) : PathingVision, BigMapUi {
     private val paimonMask = HudTemplateMask.paimon(paimon)
     private var cachedScale = 1.0
@@ -82,8 +83,36 @@ class PhoneHud(
     }
 
     override fun teleportButton(frame: Mat): Pair<Int, Int>? {
-        val hit = hit(frame, teleportButton, null, Threshold.TELEPORT_BUTTON) ?: return null
-        return hit.centerX to hit.centerY
+        hit(frame, teleportButton, null, Threshold.TELEPORT_BUTTON)?.let {
+            return it.centerX to it.centerY
+        }
+        // 新版地图 UI 的「传送」是底部宽按钮，旧模板（圆形图标）匹配不到；
+        // v2 模板按手机原生截图裁剪，按帧宽等比缩放后直接匹配。
+        val v2 = teleportButtonV2 ?: return null
+        return withGray(frame) { gray ->
+            val scale = frame.cols().toDouble() / TELEPORT_V2_REFERENCE_WIDTH
+            val scaled = if (kotlin.math.abs(scale - 1.0) < 0.02) v2 else resizeMat(v2, scale)
+            try {
+                ScreenTemplate.findBest(gray, scaled, null, Threshold.TELEPORT_BUTTON)?.let {
+                    it.centerX to it.centerY
+                }
+            } finally {
+                if (scaled !== v2) scaled.release()
+            }
+        }
+    }
+
+    private fun resizeMat(template: Mat, scale: Double): Mat {
+        val dst = Mat()
+        Imgproc.resize(
+            template,
+            dst,
+            Size(template.cols() * scale, template.rows() * scale),
+            0.0,
+            0.0,
+            if (scale < 1.0) Imgproc.INTER_AREA else Imgproc.INTER_CUBIC,
+        )
+        return dst
     }
 
     override fun zoomLevel(frame: Mat): Double? = zoomSlider(frame)?.level
@@ -174,6 +203,7 @@ class PhoneHud(
 
     companion object {
         private const val DIR = "recognition/Pathing"
+        private const val TELEPORT_V2_REFERENCE_WIDTH = 2412.0
         private const val ICON_LIMIT = 48
 
         private val PAIMON_ROI = IntRect(0, 0, 520, 420)
@@ -204,6 +234,7 @@ class PhoneHud(
                 panelClose = gray("map_panel_close.png"),
                 zoomKnob = gray("map_zoom_knob.png"),
                 teleportButton = gray("teleport_button.png"),
+                teleportButtonV2 = runCatching { gray("teleport_button_v2.png") }.getOrNull(),
                 waypoint = gray("icon_teleport_waypoint.png"),
                 domain = gray("icon_domain.png"),
                 layout = layout,

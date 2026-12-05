@@ -80,6 +80,11 @@
       "type": "TemplateMatch",
       "template": "map_close.png",
       "threshold": 0.8
+    },
+    "KatherinePrompt": {
+      "type": "TemplateMatch",
+      "template": "katherine_prompt.png",
+      "threshold": 0.8
     }
   }
 }

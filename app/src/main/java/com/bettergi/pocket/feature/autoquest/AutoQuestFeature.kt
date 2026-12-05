@@ -127,7 +127,8 @@ class AutoQuestFeature(
         if (arrived) return handleKatherineSide(content, actions, now)
 
         if (found(content, "DailyReward") || found(content, "Explore") || found(content, "ClaimReward") ||
-            found(content, "CannotReceive") || found(content, "DispatchPanel")
+            found(content, "CannotReceive") || found(content, "DispatchPanel") ||
+            found(content, "KatherinePrompt")
         ) {
             arrived = true
             state = QuestState.IN_KATHERINE_TALK
@@ -202,6 +203,13 @@ class AutoQuestFeature(
                 lastDispatchSeenAt = now
             lastDispatchActionAt = 0L
             overlay.log("[委托] 打开探索派遣")
+            return true
+        }
+
+        // 还没进对话：点凯瑟琳头顶的交互气泡。
+        if (tapIfFound(content, "KatherinePrompt", actions)) {
+            state = QuestState.IN_KATHERINE_TALK
+            overlay.log("[委托] 点击凯瑟琳")
             return true
         }
 
