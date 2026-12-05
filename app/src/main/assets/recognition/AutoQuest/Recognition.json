@@ -36,19 +36,24 @@
       "template": "re_dispatch.png",
       "threshold": 0.8
     },
-    "DispatchSelect": {
-      "type": "TemplateMatch",
-      "template": "dispatch_select.png",
-      "threshold": 0.8
-    },
-    "DispatchChar": {
-      "type": "TemplateMatch",
-      "template": "dispatch_char.png",
-      "threshold": 0.8
-    },
     "DispatchConfirm": {
       "type": "TemplateMatch",
       "template": "dispatch_confirm.png",
+      "threshold": 0.8
+    },
+    "DispatchPanel": {
+      "type": "TemplateMatch",
+      "template": "dispatch_panel.png",
+      "threshold": 0.8
+    },
+    "ClaimAll": {
+      "type": "TemplateMatch",
+      "template": "claim_all.png",
+      "threshold": 0.8
+    },
+    "DispatchAgain": {
+      "type": "TemplateMatch",
+      "template": "dispatch_again.png",
       "threshold": 0.8
     }
   }

@@ -51,7 +51,6 @@ class AutoQuestFeature(
 
     /** 派遣阶段：0 未开始；>0 正在选人/确认。 */
     private var dispatchPhase = 0
-    private var dispatchClicks = 0
     private var lastDispatchActionAt = 0L
     private var lastDispatchSeenAt = 0L
 
@@ -107,7 +106,7 @@ class AutoQuestFeature(
         if (arrived) return handleKatherineSide(content, actions, now)
 
         if (found(content, "DailyReward") || found(content, "Explore") || found(content, "ClaimReward") ||
-            found(content, "CannotReceive")
+            found(content, "CannotReceive") || found(content, "DispatchPanel")
         ) {
             arrived = true
             state = QuestState.IN_KATHERINE_TALK
@@ -127,25 +126,30 @@ class AutoQuestFeature(
     }
 
     private fun handleKatherineSide(content: CaptureContent, actions: ActionEmitter, now: Long): Boolean {
-        // 派遣选人/确认。
+        // 探索派遣：领奖 → 再次派遣（沿用上次队伍）→ 确认。
         if (dispatchPhase > 0) {
-            val selectVisible = found(content, "DispatchSelect")
+            val panelVisible = found(content, "DispatchPanel")
             val confirmVisible = found(content, "DispatchConfirm")
-            if (selectVisible || confirmVisible) lastDispatchSeenAt = now
+            val againVisible = found(content, "DispatchAgain")
+            val claimAllVisible = found(content, "ClaimAll")
+            if (panelVisible || confirmVisible || againVisible || claimAllVisible) {
+                lastDispatchSeenAt = now
+                state = QuestState.DISPATCH_SELECT
+            }
             if (now - lastDispatchActionAt >= DISPATCH_ACTION_MS) {
-                if (selectVisible) state = QuestState.DISPATCH_SELECT
-                if (selectVisible && dispatchClicks < DISPATCH_SLOTS &&
-                    tapIfFound(content, "DispatchChar", actions)
-                ) {
-                    dispatchClicks++
+                if (tapIfFound(content, "DispatchAgain", actions)) {
                     lastDispatchActionAt = now
-                    overlay.log("[委托] 选择派遣角色 $dispatchClicks/$DISPATCH_SLOTS")
+                    overlay.log("[委托] 再次派遣")
+                    return true
+                }
+                if (tapIfFound(content, "ClaimAll", actions)) {
+                    lastDispatchActionAt = now
+                    overlay.log("[委托] 领取全部派遣奖励")
                     return true
                 }
                 if (tapIfFound(content, "DispatchConfirm", actions)) {
-                    dispatchClicks = 0
                     lastDispatchActionAt = now
-                    overlay.log("[委托] 确认派遣")
+                    overlay.log("[委托] 确认")
                     return true
                 }
             }
@@ -174,8 +178,7 @@ class AutoQuestFeature(
         if (tapIfFound(content, "Explore", actions)) {
             state = QuestState.RE_DISPATCH
             dispatchPhase = 1
-            dispatchClicks = 0
-            lastDispatchSeenAt = now
+                lastDispatchSeenAt = now
             lastDispatchActionAt = 0L
             overlay.log("[委托] 打开探索派遣")
             return true
@@ -185,8 +188,7 @@ class AutoQuestFeature(
         if (tapIfFound(content, "ReDispatch", actions)) {
             state = QuestState.RE_DISPATCH
             dispatchPhase = 1
-            dispatchClicks = 0
-            lastDispatchSeenAt = now
+                lastDispatchSeenAt = now
             lastDispatchActionAt = 0L
             overlay.log("[委托] 重新派遣")
             return true
@@ -227,7 +229,6 @@ class AutoQuestFeature(
         navAttempts = 0
         lastNavAtMs = 0L
         dispatchPhase = 0
-        dispatchClicks = 0
         lastDispatchActionAt = 0L
         lastDispatchSeenAt = 0L
         doneThisRound = false
@@ -240,7 +241,6 @@ class AutoQuestFeature(
         const val COOLDOWN_MS = 1200L
         const val SCAN_INTERVAL_MS = 400L
         const val MAX_NAV_ATTEMPTS = 3
-        const val DISPATCH_SLOTS = 4
         private const val NAV_RETRY_MS = 8000L
         private const val DISPATCH_ACTION_MS = 900L
         private const val DISPATCH_SETTLE_MS = 4000L

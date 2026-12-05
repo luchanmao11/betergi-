@@ -9,11 +9,12 @@
 | Explore | explore.png | ✅ | BetterGI AutoSkip `icon_explore.png` |
 | ClaimReward | claim_reward.png | ✅ | scripts-list「领取奖励」 |
 | CannotReceive | cannot_receive.png | ✅ | scripts-list「今日奖励已领取」 |
-| DispatchConfirm | dispatch_confirm.png | ✅ | scripts-list「确认派遣」 |
+| DispatchConfirm | dispatch_confirm.png | ✅ | 实机截图（探索派遣结果「确认」） |
+| DispatchPanel | dispatch_panel.png | ✅ | 实机截图（探索派遣标题） |
+| ClaimAll | claim_all.png | ✅ | 实机截图（全部领取按钮） |
+| DispatchAgain | dispatch_again.png | ✅ | 实机截图（探索派遣结果「再次派遣」） |
 | HpBar | hp_bar.png | ❌ 待补 | 只在战斗时出现的特征 |
-| ReDispatch | re_dispatch.png | ❌ 待补 | 「重新派遣」按钮（部分界面用） |
-| DispatchSelect | dispatch_select.png | ❌ 待补 | 派遣面板特征 |
-| DispatchChar | dispatch_char.png | ❌ 待补 | 可选角色条目 |
+| ReDispatch | re_dispatch.png | ❌ 待补 | 「重新派遣」对话按钮（另有 Explore 可用，可不上） |
 
 待补的按 1920 宽基准裁剪（截图缩到宽 1920 再裁元素）即可，不用改代码。
 
