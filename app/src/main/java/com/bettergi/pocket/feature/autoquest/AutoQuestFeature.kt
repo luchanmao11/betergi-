@@ -1,6 +1,8 @@
 package com.bettergi.pocket.feature.autoquest
 
 import android.util.Log
+import com.bettergi.pocket.feature.autoquest.plan.CommissionCatalog
+import com.bettergi.pocket.feature.autoquest.plan.CommissionPanelScanner
 import com.bettergi.pocket.input.ActionEmitter
 import com.bettergi.pocket.input.ClickAction
 import com.bettergi.pocket.overlay.OverlayWindowController
@@ -33,6 +35,8 @@ class AutoQuestFeature(
     private val navigateToKatherine: () -> Unit,
     private val isNavigating: () -> Boolean,
     private val stopNavigate: () -> Unit,
+    /** 内置委托库；为空时只记日志、不做匹配。 */
+    private val catalog: CommissionCatalog? = null,
 ) : TriggerFeature {
 
     override val key: String = "AutoQuest"
@@ -55,6 +59,9 @@ class AutoQuestFeature(
     private var lastDispatchSeenAt = 0L
 
     private var doneThisRound = false
+
+    @Volatile
+    private var lastBookScanAtMs = 0L
 
     /** 缺失的模板名：只跳过对应步骤，不拖垮整个流程。 */
     private val missingTemplates = HashSet<String>()
@@ -87,6 +94,20 @@ class AutoQuestFeature(
     }
 
     private fun step(content: CaptureContent, actions: ActionEmitter, now: Long): Boolean {
+        // 冒险之证「委托」页打开时，先做一次列表识别，验证 OCR 与委托库匹配。
+        if (found(content, "CommissionPanel")) {
+            if (now - lastBookScanAtMs >= BOOK_SCAN_INTERVAL_MS) {
+                lastBookScanAtMs = now
+                val entries = CommissionPanelScanner.scanBook(content)
+                val supported = entries.count { catalog?.planFor(it.name) != null }
+                overlay.log(
+                    "[委托] 识别到 ${entries.size} 个委托，可自动 $supported 个：" +
+                        entries.joinToString("、") { it.name },
+                )
+            }
+            return false
+        }
+
         if (found(content, "HpBar")) {
             state = QuestState.IN_COMBAT
             return false
@@ -244,6 +265,7 @@ class AutoQuestFeature(
         private const val NAV_RETRY_MS = 8000L
         private const val DISPATCH_ACTION_MS = 900L
         private const val DISPATCH_SETTLE_MS = 4000L
+        private const val BOOK_SCAN_INTERVAL_MS = 5000L
         private const val TAG = "BetterGI.AutoQuest"
     }
 }

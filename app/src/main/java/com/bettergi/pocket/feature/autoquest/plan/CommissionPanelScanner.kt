@@ -13,8 +13,11 @@ import com.bettergi.pocket.recognition.RecognitionTypes
  */
 object CommissionPanelScanner {
 
-    /** 任务面板左侧列表区域（1920×1080 参考）。 */
+    /** 「任务」面板左侧列表区域（1920×1080 参考）。 */
     val LIST_ROI_1920 = IntRect(x = 80, y = 100, width = 560, height = 900)
+
+    /** 冒险之证 →「委托」页的列表区域（1920×1080 参考，实机 2412×1080 截图换算）。 */
+    val BOOK_LIST_ROI_1920 = IntRect(x = 770, y = 150, width = 470, height = 560)
 
     fun scan(content: CaptureContent): List<CommissionTaskListParser.Entry> {
         val text = ocrText(content, LIST_ROI_1920)
@@ -23,6 +26,10 @@ object CommissionPanelScanner {
 
     fun scanNames(content: CaptureContent): List<String> =
         CommissionTaskListParser.parseNames(ocrText(content, LIST_ROI_1920))
+
+    /** 冒险之证「委托」页：OCR 委托名称列表。 */
+    fun scanBook(content: CaptureContent): List<CommissionTaskListParser.Entry> =
+        CommissionTaskListParser.parse(ocrText(content, BOOK_LIST_ROI_1920))
 
     private fun ocrText(content: CaptureContent, rect1920: IntRect): String {
         val width = content.captureRectArea.width

@@ -123,6 +123,7 @@ class TriggerForegroundService : Service() {
                     navigateToKatherine = { goToKatherineRoute() },
                     isNavigating = { ::pathingController.isInitialized && pathingController.isRouteRunning() },
                     stopNavigate = { if (::pathingController.isInitialized) pathingController.stop() },
+                    catalog = runCatching { CommissionCatalogProvider.get(applicationContext) }.getOrNull(),
                 ),
             ),
             actionController = AccessibilityAutomationController(overlayController),

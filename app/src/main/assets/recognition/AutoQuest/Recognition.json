@@ -55,6 +55,31 @@
       "type": "TemplateMatch",
       "template": "dispatch_again.png",
       "threshold": 0.8
+    },
+    "CommissionPanel": {
+      "type": "TemplateMatch",
+      "template": "commission_panel.png",
+      "threshold": 0.8
+    },
+    "CommissionTab": {
+      "type": "TemplateMatch",
+      "template": "commission_tab.png",
+      "threshold": 0.8
+    },
+    "CommissionPin": {
+      "type": "TemplateMatch",
+      "template": "commission_pin.png",
+      "threshold": 0.85
+    },
+    "TrackButton": {
+      "type": "TemplateMatch",
+      "template": "track_button.png",
+      "threshold": 0.8
+    },
+    "MapClose": {
+      "type": "TemplateMatch",
+      "template": "map_close.png",
+      "threshold": 0.8
     }
   }
 }
