@@ -1,34 +1,9 @@
 {
   "version": 1,
   "objects": {
-    "QuestPanel": {
+    "MainUi": {
       "type": "TemplateMatch",
-      "template": "quest_panel.png",
-      "threshold": 0.8
-    },
-    "AcceptAll": {
-      "type": "TemplateMatch",
-      "template": "accept_all.png",
-      "threshold": 0.8
-    },
-    "KatherineTalk": {
-      "type": "TemplateMatch",
-      "template": "katherine_talk.png",
-      "threshold": 0.8
-    },
-    "TalkContinue": {
-      "type": "TemplateMatch",
-      "template": "talk_continue.png",
-      "threshold": 0.8
-    },
-    "ClaimReward": {
-      "type": "TemplateMatch",
-      "template": "claim_reward.png",
-      "threshold": 0.8
-    },
-    "ReDispatch": {
-      "type": "TemplateMatch",
-      "template": "re_dispatch.png",
+      "template": "main_paimon.png",
       "threshold": 0.8
     },
     "HpBar": {
@@ -36,29 +11,29 @@
       "template": "hp_bar.png",
       "threshold": 0.8
     },
-    "MainUi": {
+    "DailyReward": {
       "type": "TemplateMatch",
-      "template": "main_paimon.png",
+      "template": "daily_reward.png",
       "threshold": 0.8
     },
-    "MainPaimon": {
+    "ClaimReward": {
       "type": "TemplateMatch",
-      "template": "main_paimon.png",
+      "template": "claim_reward.png",
       "threshold": 0.8
     },
-    "Handbook": {
+    "CannotReceive": {
       "type": "TemplateMatch",
-      "template": "handbook.png",
+      "template": "cannot_receive.png",
       "threshold": 0.8
     },
-    "CommissionTab": {
+    "Explore": {
       "type": "TemplateMatch",
-      "template": "commission_tab.png",
+      "template": "explore.png",
       "threshold": 0.8
     },
-    "PanelClose": {
+    "ReDispatch": {
       "type": "TemplateMatch",
-      "template": "panel_close.png",
+      "template": "re_dispatch.png",
       "threshold": 0.8
     },
     "DispatchSelect": {
@@ -74,11 +49,6 @@
     "DispatchConfirm": {
       "type": "TemplateMatch",
       "template": "dispatch_confirm.png",
-      "threshold": 0.8
-    },
-    "CannotReceive": {
-      "type": "TemplateMatch",
-      "template": "cannot_receive.png",
       "threshold": 0.8
     }
   }

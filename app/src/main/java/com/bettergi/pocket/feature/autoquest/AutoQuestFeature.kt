@@ -13,20 +13,19 @@ import com.bettergi.pocket.trigger.FeatureTick
 import com.bettergi.pocket.trigger.TriggerFeature
 
 /**
- * 原神委托自动化（含每日派遣）。
+ * 原神每日委托（含派遣）自动化。
  *
- * 完整流程：
- * 1. 主界面 → 派蒙菜单（MainPaimon）→ 冒险之证（Handbook）→ 委托页签（CommissionTab）
- *    → 全部接取（AcceptAll）→ 关闭面板（PanelClose）；
- * 2. 导航到凯瑟琳（复用地图追踪路线）；
- * 3. 对话（KatherineTalk/TalkContinue）→ 领取奖励（ClaimReward）；
- * 4. 重新派遣（ReDispatch）→ 选人（DispatchSelect/DispatchChar）→ 确认（DispatchConfirm）；
- * 5. 本轮结束，停止取帧，等待用户重新开关。
+ * 移动端实机结论：每日委托登录后就是「已接取」状态，任务面板里只有追踪，
+ * 没有桌面版 F1 冒险之证里的「全部接取」；真正的领奖/派遣都在凯瑟琳对话里。
+ * 因此流程简化为：
  *
- * 契约（对照仓库真实源码）：
- *  - [TriggerFeature]：key / isEnabled / needsFrame / onTick；
- *  - 模板匹配两段式：[RecognitionAssets.get] → [CaptureContent.find] → [Region.isExist]；
- *  - 坐标 [Region.centerOnNativeCapture]，点击 [ClickAction]。
+ * 1. 主界面 → 寻路到凯瑟琳；
+ * 2. 对话里点「领取奖励」图标（DailyReward）→ 直到出现「今日奖励已领取」（CannotReceive）；
+ * 3. 点「探索派遣」图标（Explore）→ 选人（DispatchChar）→ 确认（DispatchConfirm）；
+ * 4. 本轮完成，停止取帧。
+ *
+ * 三个对话图标模板取自 BetterGI 的 AutoSkip Assets（1920×1080 基准），
+ * 领取/派遣的可选文字模板取自 bettergi-scripts-list。
  */
 class AutoQuestFeature(
     private val assets: RecognitionAssets,
@@ -50,19 +49,12 @@ class AutoQuestFeature(
     private var navAttempts = 0
     private var lastNavAtMs = 0L
 
-    /** 本轮是否已经接取过委托（点过 AcceptAll 或面板里已经没有按钮）。 */
-    private var acceptedThisRound = false
-    private var panelAttempts = 0
-    private var lastPanelAttemptAt = 0L
-    private var needClosePanel = false
-
     /** 派遣阶段：0 未开始；>0 正在选人/确认。 */
     private var dispatchPhase = 0
     private var dispatchClicks = 0
     private var lastDispatchActionAt = 0L
     private var lastDispatchSeenAt = 0L
 
-    /** 本轮闭环已完成。 */
     private var doneThisRound = false
 
     /** 缺失的模板名：只跳过对应步骤，不拖垮整个流程。 */
@@ -88,7 +80,6 @@ class AutoQuestFeature(
 
     override fun onTick(tick: FeatureTick, settings: TriggerSettings, actions: ActionEmitter) {
         val content = tick.content ?: return
-        if (state == QuestState.DISABLED) return
         val now = System.currentTimeMillis()
         if (now < nextScanAtMs) return
         nextScanAtMs = now + SCAN_INTERVAL_MS
@@ -97,13 +88,11 @@ class AutoQuestFeature(
     }
 
     private fun step(content: CaptureContent, actions: ActionEmitter, now: Long): Boolean {
-        // 战斗/受击时不操作。
         if (found(content, "HpBar")) {
             state = QuestState.IN_COMBAT
             return false
         }
 
-        // 1) 路线正在跑：等它结束。
         if (isNavigating()) {
             navigationStarted = true
             state = QuestState.NAVIGATING
@@ -112,61 +101,19 @@ class AutoQuestFeature(
         if (navigationStarted) {
             navigationStarted = false
             arrived = true
-            state = QuestState.IN_KATHERINE_TALK
-            overlay.log("[委托] 导航结束，处理凯瑟琳对话与奖励")
+            overlay.log("[委托] 已到凯瑟琳附近")
         }
 
-        // 2) 凯瑟琳侧：对话 → 领奖 → 派遣。
         if (arrived) return handleKatherineSide(content, actions, now)
-        if (found(content, "KatherineTalk") || found(content, "ClaimReward") || found(content, "ReDispatch")) {
+
+        if (found(content, "DailyReward") || found(content, "Explore") || found(content, "ClaimReward") ||
+            found(content, "CannotReceive")
+        ) {
             arrived = true
+            state = QuestState.IN_KATHERINE_TALK
             return handleKatherineSide(content, actions, now)
         }
 
-        // 3) 打开委托面板：派蒙菜单 → 冒险之证 → 委托页签 → 全部接取。
-        if (!acceptedThisRound) {
-            if (found(content, "QuestPanel")) {
-                state = QuestState.IN_QUEST_PANEL
-                if (tapIfFound(content, "AcceptAll", actions)) {
-                    acceptedThisRound = true
-                    needClosePanel = true
-                    overlay.log("[委托] 已接取全部委托")
-                    return true
-                }
-                // 面板在但按钮不在：视为已经接过。
-                acceptedThisRound = true
-                needClosePanel = true
-                return false
-            }
-            if (tapIfFound(content, "Handbook", actions)) {
-                state = QuestState.OPENING_PANEL
-                overlay.log("[委托] 打开冒险之证")
-                return true
-            }
-            if (tapIfFound(content, "CommissionTab", actions)) {
-                state = QuestState.OPENING_PANEL
-                overlay.log("[委托] 切到委托页签")
-                return true
-            }
-            if (panelAttempts < MAX_PANEL_ATTEMPTS && now - lastPanelAttemptAt >= PANEL_RETRY_MS &&
-                tapIfFound(content, "MainPaimon", actions)
-            ) {
-                lastPanelAttemptAt = now
-                panelAttempts++
-                state = QuestState.OPENING_PANEL
-                overlay.log("[委托] 打开派蒙菜单（第 $panelAttempts 次）")
-                return true
-            }
-        }
-
-        // 4) 接取完成后把面板关掉，回到主界面。
-        if (needClosePanel && tapIfFound(content, "PanelClose", actions)) {
-            needClosePanel = false
-            overlay.log("[委托] 关闭委托面板")
-            return true
-        }
-
-        // 5) 主界面：发起去凯瑟琳的导航。
         if (found(content, "MainUi") && navAttempts < MAX_NAV_ATTEMPTS) {
             if (now - lastNavAtMs < NAV_RETRY_MS) return false
             lastNavAtMs = now
@@ -176,12 +123,11 @@ class AutoQuestFeature(
             navigateToKatherine()
             return true
         }
-
         return false
     }
 
     private fun handleKatherineSide(content: CaptureContent, actions: ActionEmitter, now: Long): Boolean {
-        // 派遣选人阶段。模板可能不全：哪个识别到就连哪个，都没有才收尾。
+        // 派遣选人/确认。
         if (dispatchPhase > 0) {
             val selectVisible = found(content, "DispatchSelect")
             val confirmVisible = found(content, "DispatchConfirm")
@@ -212,25 +158,40 @@ class AutoQuestFeature(
             return false
         }
 
-        if (found(content, "KatherineTalk")) {
-            state = QuestState.IN_KATHERINE_TALK
-            return tapIfFound(content, "TalkContinue", actions)
+        // 领奖：先点对话里的「领取奖励」图标；出现「今日奖励已领取」后不再点。
+        if (!found(content, "CannotReceive")) {
+            if (tapIfFound(content, "DailyReward", actions)) {
+                state = QuestState.CLAIM_REWARDS
+                return true
+            }
+            if (tapIfFound(content, "ClaimReward", actions)) {
+                state = QuestState.CLAIM_REWARDS
+                return true
+            }
         }
-        // “今日奖励已领取”出现时不再重复点领取。
-        if (!found(content, "CannotReceive") && found(content, "ClaimReward")) {
-            state = QuestState.CLAIM_REWARDS
-            return tapIfFound(content, "ClaimReward", actions)
-        }
-        if (found(content, "ReDispatch")) {
+
+        // 探索派遣：点对话里的「探索派遣」图标。
+        if (tapIfFound(content, "Explore", actions)) {
             state = QuestState.RE_DISPATCH
-            if (!tapIfFound(content, "ReDispatch", actions)) return false
             dispatchPhase = 1
             dispatchClicks = 0
             lastDispatchSeenAt = now
             lastDispatchActionAt = 0L
-            overlay.log("[委托] 打开重新派遣")
+            overlay.log("[委托] 打开探索派遣")
             return true
         }
+
+        // 部分界面用「重新派遣」按钮。
+        if (tapIfFound(content, "ReDispatch", actions)) {
+            state = QuestState.RE_DISPATCH
+            dispatchPhase = 1
+            dispatchClicks = 0
+            lastDispatchSeenAt = now
+            lastDispatchActionAt = 0L
+            overlay.log("[委托] 重新派遣")
+            return true
+        }
+
         return false
     }
 
@@ -265,10 +226,6 @@ class AutoQuestFeature(
         arrived = false
         navAttempts = 0
         lastNavAtMs = 0L
-        acceptedThisRound = false
-        panelAttempts = 0
-        lastPanelAttemptAt = 0L
-        needClosePanel = false
         dispatchPhase = 0
         dispatchClicks = 0
         lastDispatchActionAt = 0L
@@ -283,10 +240,8 @@ class AutoQuestFeature(
         const val COOLDOWN_MS = 1200L
         const val SCAN_INTERVAL_MS = 400L
         const val MAX_NAV_ATTEMPTS = 3
-        const val MAX_PANEL_ATTEMPTS = 3
         const val DISPATCH_SLOTS = 4
         private const val NAV_RETRY_MS = 8000L
-        private const val PANEL_RETRY_MS = 4000L
         private const val DISPATCH_ACTION_MS = 900L
         private const val DISPATCH_SETTLE_MS = 4000L
         private const val TAG = "BetterGI.AutoQuest"
