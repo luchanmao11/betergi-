@@ -40,6 +40,7 @@ import com.bettergi.pocket.pathing.settings.PathingSettingsRepository
 import com.bettergi.pocket.recognition.RecognitionAssets
 import com.bettergi.pocket.settings.TriggerSettings
 import com.bettergi.pocket.settings.TriggerSettingsRepository
+import com.bettergi.pocket.feature.autoquest.plan.CommissionCatalogProvider
 import com.bettergi.pocket.util.PocketLog
 import com.bettergi.pocket.trigger.TriggerEngine
 
@@ -108,6 +109,8 @@ class TriggerForegroundService : Service() {
             canAutoLaunch = { !requestingCapturePermission && !shutDown },
         )
         recognitionAssets = RecognitionAssets(applicationContext.assets)
+        // 首次使用委托自动化前把内置委托库读出来（约 53 条，1.8MB），失败不影响其他功能。
+        runCatching { CommissionCatalogProvider.get(applicationContext) }
         engine = TriggerEngine(
             settingsRepository = settingsRepository,
             captureController = captureController,

@@ -1,6 +1,7 @@
 package com.bettergi.pocket.feature.autoquest.plan
 
 import android.content.Context
+import com.bettergi.pocket.util.PocketLog
 
 /**
  * 内置委托目录的懒加载入口。
@@ -18,6 +19,7 @@ object CommissionCatalogProvider {
             cached?.let { return it }
             val loaded = CommissionCatalog.load(context.applicationContext.assets)
             cached = loaded
+            PocketLog.i("BetterGI.Commission", "委托库加载完成：${loaded.plans.size} 条流程")
             return loaded
         }
     }

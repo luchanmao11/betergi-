@@ -26,6 +26,16 @@ class CommissionCatalog private constructor(
 
     fun names(): List<String> = byName.keys.sorted()
 
+    /** 供日志/诊断使用的一行摘要。 */
+    fun summary(): String {
+        val byKind = plans.groupingBy { it.kind }.eachCount()
+        return "委托=${byName.size} 流程=${plans.size} " +
+            "对话=${byKind[CommissionKind.TALK] ?: 0} " +
+            "战斗=${byKind[CommissionKind.FIGHT] ?: 0} " +
+            "采集=${byKind[CommissionKind.COLLECT] ?: 0} " +
+            "未知=${byKind[CommissionKind.UNKNOWN] ?: 0}"
+    }
+
     companion object {
         private const val ROOT = "commissions"
         private const val PROCESS_FILE = "process.json"

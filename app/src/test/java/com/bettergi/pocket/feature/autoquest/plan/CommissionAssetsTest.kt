@@ -92,6 +92,8 @@ class CommissionAssetsTest {
             }
             .toList()
         val catalog = CommissionCatalog.fromPlans(plans)
+        println(catalog.summary())
+        assertTrue(catalog.summary().contains("流程="))
         assertNull(catalog.planFor("这个委托不存在"))
         val sample = catalog.names().first()
         assertNotNull(catalog.planFor(sample))

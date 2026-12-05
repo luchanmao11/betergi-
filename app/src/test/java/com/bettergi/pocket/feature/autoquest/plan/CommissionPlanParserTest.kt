@@ -83,6 +83,21 @@ class CommissionPlanParserTest {
     }
 
     @Test
+    fun `classifies fight and collect by note`() {
+        val fight = CommissionPlanParser.parse(
+            "战斗类", "蒙德城",
+            """[{"type":"地图追踪","data":"a.json","note":"清理怪物"}]""",
+        )
+        assertEquals(CommissionKind.FIGHT, fight.kind)
+
+        val collect = CommissionPlanParser.parse(
+            "采集类", "蒙德城",
+            """[{"type":"地图追踪","data":"b.json","note":"采集三个蘑菇"}]""",
+        )
+        assertEquals(CommissionKind.COLLECT, collect.kind)
+    }
+
+    @Test
     fun `handles utf8 bom`() {
         val plan = CommissionPlanParser.parse(
             "BOM",
