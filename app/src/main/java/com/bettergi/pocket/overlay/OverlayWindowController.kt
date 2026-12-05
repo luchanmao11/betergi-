@@ -243,7 +243,8 @@ class OverlayWindowController(
         // 旋转/换分辨率后旧的坐标可能落在屏幕外，显示前先夹回可见区域。
         run {
             val screen = screenSize()
-            val margin = dp(24)
+            // 气泡本身约 144px，留够高度，避免只露出半截。
+            val margin = dp(180)
             if (screen.first > 0 && screen.second > 0) {
                 lp.x = lp.x.coerceIn(0, (screen.first - margin).coerceAtLeast(0))
                 lp.y = lp.y.coerceIn(0, (screen.second - margin).coerceAtLeast(0))
