@@ -381,6 +381,13 @@ class MapTeleport(
         repeat(CONFIRM_ATTEMPTS) {
             val frame = runtime.nextFrame(200) ?: return@repeat
             try {
+                // 图标相互重叠时会先弹「传送锚点 / 冒险家协会」选择框，先选中传送锚点。
+                val option = bigMap.teleportOption(frame.bgr)
+                if (option != null) {
+                    input.tapNative(option.first, option.second)
+                    runtime.delay(250)
+                    return@repeat
+                }
                 val button = bigMap.teleportButton(frame.bgr)
                 if (button != null) {
                     input.tapNative(button.first, button.second)
@@ -449,7 +456,7 @@ class MapTeleport(
     private companion object {
         /** BGI `WaitForBigMapUiAppear(63)`。 */
         const val OPEN_MAP_ATTEMPTS = 63
-        const val CONFIRM_ATTEMPTS = 24
+        const val CONFIRM_ATTEMPTS = 48
         /** BGI 等加载：600 × 100 ms。 */
         const val LOAD_POLLS = 600
     }
@@ -464,6 +471,9 @@ interface BigMapUi {
 
     /** 传送面板上的传送按钮中心。没有模板或没看到时返回 null。 */
     fun teleportButton(frame: Mat): Pair<Int, Int>? = null
+
+    /** 点了图标后出现的多选项弹窗（传送锚点 / 冒险家协会）里的「传送锚点」行。 */
+    fun teleportOption(frame: Mat): Pair<Int, Int>? = null
 
     /** BGI 缩放等级 1–6。1 是放得最大，6 是缩得最小。读不到滑块时返回 null。 */
     fun zoomLevel(frame: Mat): Double? = null

@@ -41,6 +41,7 @@ class PhoneHud(
     private val dialogue: DialogueReader? = null,
     private val regionTitle: Mat? = null,
     private val teleportButtonV2: Mat? = null,
+    private val teleportOption: Mat? = null,
 ) : PathingVision, BigMapUi {
     private val paimonMask = HudTemplateMask.paimon(paimon)
     private var cachedScale = 1.0
@@ -98,6 +99,21 @@ class PhoneHud(
                 }
             } finally {
                 if (scaled !== v2) scaled.release()
+            }
+        }
+    }
+
+    override fun teleportOption(frame: Mat): Pair<Int, Int>? {
+        val template = teleportOption ?: return null
+        return withGray(frame) { gray ->
+            val scale = frame.cols().toDouble() / TELEPORT_OPTION_REFERENCE_WIDTH
+            val scaled = if (kotlin.math.abs(scale - 1.0) < 0.02) template else resizeMat(template, scale)
+            try {
+                ScreenTemplate.findBest(gray, scaled, null, Threshold.TELEPORT_BUTTON)?.let {
+                    it.centerX to it.centerY
+                }
+            } finally {
+                if (scaled !== template) scaled.release()
             }
         }
     }
@@ -204,6 +220,7 @@ class PhoneHud(
     companion object {
         private const val DIR = "recognition/Pathing"
         private const val TELEPORT_V2_REFERENCE_WIDTH = 2412.0
+        private const val TELEPORT_OPTION_REFERENCE_WIDTH = 1920.0
         private const val ICON_LIMIT = 48
 
         private val PAIMON_ROI = IntRect(0, 0, 520, 420)
@@ -235,6 +252,7 @@ class PhoneHud(
                 zoomKnob = gray("map_zoom_knob.png"),
                 teleportButton = gray("teleport_button.png"),
                 teleportButtonV2 = runCatching { gray("teleport_button_v2.png") }.getOrNull(),
+                teleportOption = runCatching { gray("teleport_option.png") }.getOrNull(),
                 waypoint = gray("icon_teleport_waypoint.png"),
                 domain = gray("icon_domain.png"),
                 layout = layout,

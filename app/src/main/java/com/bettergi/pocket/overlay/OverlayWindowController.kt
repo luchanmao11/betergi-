@@ -240,6 +240,15 @@ class OverlayWindowController(
             if (Build.VERSION.SDK_INT >= 30) setFitInsetsTypes(0)
             if (Build.VERSION.SDK_INT >= 28) layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
         }
+        // 旋转/换分辨率后旧的坐标可能落在屏幕外，显示前先夹回可见区域。
+        run {
+            val screen = screenSize()
+            val margin = dp(24)
+            if (screen.first > 0 && screen.second > 0) {
+                lp.x = lp.x.coerceIn(0, (screen.first - margin).coerceAtLeast(0))
+                lp.y = lp.y.coerceIn(0, (screen.second - margin).coerceAtLeast(0))
+            }
+        }
         setupDragAndClick(bubbleView!!, lp) { setExpanded(true) }
         setupDrag(root.findViewById(R.id.overlay_header), lp, snapOnRelease = false)
         root.findViewById<View>(R.id.overlay_collapse).setOnClickListener { setExpanded(false) }
