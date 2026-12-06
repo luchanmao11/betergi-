@@ -5,6 +5,7 @@ import com.bettergi.pocket.feature.autoquest.plan.CommissionCatalog
 import com.bettergi.pocket.feature.autoquest.plan.CommissionPanelScanner
 import com.bettergi.pocket.feature.autoquest.plan.CommissionStateStore
 import com.bettergi.pocket.trigger.DialogueGate
+import com.bettergi.pocket.trigger.screenBottomCenter
 import com.bettergi.pocket.input.ActionEmitter
 import com.bettergi.pocket.input.ClickAction
 import com.bettergi.pocket.overlay.OverlayWindowController
@@ -65,6 +66,9 @@ class AutoQuestFeature(
 
     @Volatile
     private var lastBookScanAtMs = 0L
+    private var katherineDialogueOpen = false
+    private var lastScreenWidth = 0
+    private var lastScreenHeight = 0
 
     /** 缺失的模板名：只跳过对应步骤，不拖垮整个流程。 */
     private val missingTemplates = HashSet<String>()
@@ -90,6 +94,8 @@ class AutoQuestFeature(
 
     override fun onTick(tick: FeatureTick, settings: TriggerSettings, actions: ActionEmitter) {
         val content = tick.content ?: return
+        lastScreenWidth = tick.screenWidth
+        lastScreenHeight = tick.screenHeight
         val now = System.currentTimeMillis()
         if (now < nextScanAtMs) return
         nextScanAtMs = now + SCAN_INTERVAL_MS
@@ -186,6 +192,7 @@ class AutoQuestFeature(
             if (now - lastDispatchSeenAt >= DISPATCH_SETTLE_MS) {
                 dispatchPhase = 0
                 doneThisRound = true
+                katherineDialogueOpen = false
                 state = QuestState.FINISHED
                 DialogueGate.autoQuestOwnsDialogue = false
                 logTodayState()
@@ -219,7 +226,16 @@ class AutoQuestFeature(
         // 还没进对话：点凯瑟琳头顶的交互气泡。
         if (tapIfFound(content, "KatherinePrompt", actions)) {
             state = QuestState.IN_KATHERINE_TALK
+            katherineDialogueOpen = true
             overlay.log("[委托] 点击凯瑟琳")
+            return true
+        }
+
+        // 对话里没有目标选项时，点屏幕下方推进旁白（与自动对话的快速跳过一致）。
+        if (katherineDialogueOpen && lastScreenWidth > 0 && lastScreenHeight > 0) {
+            val (x, y) = screenBottomCenter(lastScreenWidth, lastScreenHeight)
+            actions.emit(ClickAction(x, y))
+            overlay.log("[委托] 对话继续 ($x, $y)")
             return true
         }
 
@@ -279,6 +295,7 @@ class AutoQuestFeature(
         lastDispatchActionAt = 0L
         lastDispatchSeenAt = 0L
         doneThisRound = false
+        katherineDialogueOpen = false
         DialogueGate.autoQuestOwnsDialogue = false
         nextActAtMs = 0L
         nextScanAtMs = 0L
