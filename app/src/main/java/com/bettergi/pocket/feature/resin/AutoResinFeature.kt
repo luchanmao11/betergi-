@@ -1,0 +1,121 @@
+package com.bettergi.pocket.feature.resin
+
+import com.bettergi.pocket.input.ActionEmitter
+import com.bettergi.pocket.input.ClickAction
+import com.bettergi.pocket.overlay.OverlayWindowController
+import com.bettergi.pocket.recognition.CaptureContent
+import com.bettergi.pocket.recognition.RecognitionAssets
+import com.bettergi.pocket.recognition.area.Region
+import com.bettergi.pocket.settings.TriggerSettings
+import com.bettergi.pocket.trigger.DialogueGate
+import com.bettergi.pocket.trigger.FeatureTick
+import com.bettergi.pocket.trigger.TriggerFeature
+
+/**
+ * 自动合成浓缩树脂。
+ *
+ * 规则：60 原粹 → 1 浓缩，浓缩上限 5；原粹够且浓缩没满才合成。
+ * 流程（每拍一步，1.2s 冷却）：
+ *  1. 看到「合成」交互提示 → 点开合成台；
+ *  2. 合成界面里读顶部树脂数量；
+ *  3. 选中「浓缩树脂」配方 → 点「合成」→ 点「确认」→ 回到 2；
+ *  4. 不需要合成时点右上角关闭。
+ *
+ * 寻路到合成台暂未接入（需要一条合成台路线）；当前要求玩家已在合成台旁。
+ */
+class AutoResinFeature(
+    private val assets: RecognitionAssets,
+    private val overlay: OverlayWindowController,
+) : TriggerFeature {
+
+    override val key: String = "AutoResin"
+
+    @Volatile
+    private var nextActAtMs = 0L
+    private var recipeSelected = false
+    private var craftsThisRun = 0
+    private var doneThisRun = false
+    private var loggedState = false
+
+    override fun isEnabled(settings: TriggerSettings): Boolean =
+        settings.screenShareEnabled && settings.autoResinEnabled && !doneThisRun
+
+    override fun onTick(tick: FeatureTick, settings: TriggerSettings, actions: ActionEmitter) {
+        val content = tick.content ?: return
+        if (DialogueGate.autoQuestOwnsDialogue) return
+        val now = System.currentTimeMillis()
+        if (now < nextActAtMs) return
+        if (step(content, actions)) nextActAtMs = now + COOLDOWN_MS
+    }
+
+    private fun step(content: CaptureContent, actions: ActionEmitter): Boolean {
+        // 合成结果确认框
+        if (tapIfFound(content, "ConfirmButton", actions)) {
+            craftsThisRun++
+            overlay.log("[树脂] 已合成 1 个（本轮 $craftsThisRun）")
+            return true
+        }
+
+        // 合成界面：读数量 → 决定继续合成或关闭
+        if (found(content, "CraftButton")) {
+            val state = OcrResinScanner(content).scan()
+            if (state == null) {
+                if (!loggedState) {
+                    loggedState = true
+                    overlay.log("[树脂] 读不到树脂数量，暂停本轮")
+                }
+                return false
+            }
+            if (!loggedState) {
+                loggedState = true
+                overlay.log("[树脂] 当前：浓缩=${state.condensed} 原粹=${state.original}")
+            }
+            if (!ResinPolicy.shouldCraft(state)) {
+                overlay.log("[树脂] 无需合成（浓缩=${state.condensed}，原粹=${state.original}）")
+                doneThisRun = tapIfFound(content, "CloseButton", actions)
+                if (!doneThisRun) doneThisRun = true
+                return true
+            }
+            if (!recipeSelected) {
+                if (tapIfFound(content, "CondensedRecipe", actions)) {
+                    recipeSelected = true
+                    overlay.log("[树脂] 选择浓缩树脂配方")
+                    return true
+                }
+            }
+            if (tapIfFound(content, "CraftButton", actions)) {
+                overlay.log("[树脂] 点击合成")
+                return true
+            }
+            return false
+        }
+
+        // 站在合成台旁：点「合成」交互
+        if (tapIfFound(content, "CraftEntry", actions)) {
+            overlay.log("[树脂] 打开合成台")
+            recipeSelected = false
+            loggedState = false
+            return true
+        }
+        return false
+    }
+
+    private fun tapIfFound(content: CaptureContent, name: String, actions: ActionEmitter): Boolean {
+        val region = find(content, name) ?: return false
+        val (x, y) = region.centerOnNativeCapture()
+        actions.emit(ClickAction(x, y))
+        return true
+    }
+
+    private fun find(content: CaptureContent, name: String): Region? =
+        runCatching {
+            content.find(assets.get(TASK_NAME, name, content.captureRectArea)).takeIf { it.isExist() }
+        }.getOrNull()
+
+    private fun found(content: CaptureContent, name: String): Boolean = find(content, name) != null
+
+    companion object {
+        const val TASK_NAME = "Resin"
+        const val COOLDOWN_MS = 1200L
+    }
+}

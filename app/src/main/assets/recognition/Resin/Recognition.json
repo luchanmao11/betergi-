@@ -1,0 +1,30 @@
+{
+  "version": 1,
+  "objects": {
+    "CraftEntry": {
+      "type": "TemplateMatch",
+      "template": "craft_entry.png",
+      "threshold": 0.8
+    },
+    "CondensedRecipe": {
+      "type": "TemplateMatch",
+      "template": "condensed_recipe.png",
+      "threshold": 0.8
+    },
+    "CraftButton": {
+      "type": "TemplateMatch",
+      "template": "craft_button.png",
+      "threshold": 0.8
+    },
+    "ConfirmButton": {
+      "type": "TemplateMatch",
+      "template": "confirm_button.png",
+      "threshold": 0.8
+    },
+    "CloseButton": {
+      "type": "TemplateMatch",
+      "template": "close_button.png",
+      "threshold": 0.8
+    }
+  }
+}

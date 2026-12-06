@@ -19,6 +19,7 @@ import com.bettergi.pocket.capture.ScreenCaptureController
 import com.bettergi.pocket.feature.autopick.AutoPickFeature
 import com.bettergi.pocket.feature.autoskip.AutoSkipFeature
 import com.bettergi.pocket.feature.autoquest.AutoQuestFeature
+import com.bettergi.pocket.feature.resin.AutoResinFeature
 import com.bettergi.pocket.genshin.GenshinLaunchMonitor
 import com.bettergi.pocket.genshin.GenshinLauncher
 import com.bettergi.pocket.input.AccessibilityAutomationController
@@ -126,6 +127,7 @@ class TriggerForegroundService : Service() {
                     catalog = runCatching { CommissionCatalogProvider.get(applicationContext) }.getOrNull(),
                     stateStore = CommissionStateStore(getSharedPreferences("commission_state", MODE_PRIVATE)),
                 ),
+                AutoResinFeature(recognitionAssets, overlayController),
                 AutoSkipFeature(recognitionAssets, overlayController),
             ),
             actionController = AccessibilityAutomationController(overlayController),
