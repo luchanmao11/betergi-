@@ -26,6 +26,9 @@ import com.bettergi.pocket.trigger.TriggerFeature
 class AutoResinFeature(
     private val assets: RecognitionAssets,
     private val overlay: OverlayWindowController,
+    private val navigateToCraftBench: () -> Unit = {},
+    private val isNavigating: () -> Boolean = { false },
+    private val stopNavigate: () -> Unit = {},
 ) : TriggerFeature {
 
     override val key: String = "AutoResin"
@@ -36,15 +39,56 @@ class AutoResinFeature(
     private var craftsThisRun = 0
     private var doneThisRun = false
     private var loggedState = false
+    private var navigationStarted = false
+    private var arrived = false
+    private var navAttempts = 0
+    private var lastNavAtMs = 0L
 
-    override fun isEnabled(settings: TriggerSettings): Boolean =
-        settings.screenShareEnabled && settings.autoResinEnabled && !doneThisRun
+    override fun isEnabled(settings: TriggerSettings): Boolean {
+        val on = settings.screenShareEnabled && settings.autoResinEnabled && !doneThisRun
+        if (!on && navigationStarted) {
+            runCatching { stopNavigate() }
+            navigationStarted = false
+            arrived = false
+            navAttempts = 0
+        }
+        return on
+    }
 
     override fun onTick(tick: FeatureTick, settings: TriggerSettings, actions: ActionEmitter) {
         val content = tick.content ?: return
         if (DialogueGate.autoQuestOwnsDialogue) return
         val now = System.currentTimeMillis()
         if (now < nextActAtMs) return
+
+        // 正在寻路：等它结束；结束后认为已到合成台附近。
+        if (isNavigating()) {
+            navigationStarted = true
+            return
+        }
+        if (navigationStarted) {
+            navigationStarted = false
+            arrived = true
+            overlay.log("[树脂] 导航结束，寻找合成台")
+        }
+
+        if (!arrived) {
+            val atBench = found(content, "CraftEntry") || found(content, "CraftButton")
+            if (atBench) {
+                arrived = true
+            } else if (navAttempts < MAX_NAV_ATTEMPTS && now - lastNavAtMs >= NAV_RETRY_MS) {
+                lastNavAtMs = now
+                navAttempts++
+                navigationStarted = true
+                overlay.log("[树脂] 前往合成台（第 $navAttempts 次）")
+                navigateToCraftBench()
+                nextActAtMs = now + COOLDOWN_MS
+                return
+            } else {
+                return
+            }
+        }
+
         if (step(content, actions)) nextActAtMs = now + COOLDOWN_MS
     }
 
@@ -117,5 +161,7 @@ class AutoResinFeature(
     companion object {
         const val TASK_NAME = "Resin"
         const val COOLDOWN_MS = 1200L
+        private const val MAX_NAV_ATTEMPTS = 3
+        private const val NAV_RETRY_MS = 8000L
     }
 }

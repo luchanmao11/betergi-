@@ -127,7 +127,13 @@ class TriggerForegroundService : Service() {
                     catalog = runCatching { CommissionCatalogProvider.get(applicationContext) }.getOrNull(),
                     stateStore = CommissionStateStore(getSharedPreferences("commission_state", MODE_PRIVATE)),
                 ),
-                AutoResinFeature(recognitionAssets, overlayController),
+                AutoResinFeature(
+                    assets = recognitionAssets,
+                    overlay = overlayController,
+                    navigateToCraftBench = { goToResinRoute() },
+                    isNavigating = { ::pathingController.isInitialized && pathingController.isRouteRunning() },
+                    stopNavigate = { if (::pathingController.isInitialized) pathingController.stop() },
+                ),
                 AutoSkipFeature(recognitionAssets, overlayController),
             ),
             actionController = AccessibilityAutomationController(overlayController),
@@ -363,6 +369,44 @@ class TriggerForegroundService : Service() {
         pathingController.startRoute()
     }
 
+    /** 选到「合成台_璃月」路线并启动；首次自动从内置资源释放。 */
+    private fun goToResinRoute() {
+        if (!BuildConfig.PATHING_ENABLED) {
+            overlayController.log("地图追踪未启用，无法导航到合成台")
+            return
+        }
+        if (!::pathingController.isInitialized) {
+            overlayController.log("路径控制器未初始化")
+            return
+        }
+        val routeDir = File(getExternalFilesDir(null), "pathing-routes")
+        val resinFile = File(routeDir, "resin.route")
+        val prefs = getSharedPreferences("autoquest_route", MODE_PRIVATE)
+        val source = prefs.getString("resin_asset", null)
+        if (!resinFile.isFile || source != RESIN_ROUTE_ASSET) {
+            try {
+                routeDir.mkdirs()
+                assets.open(RESIN_ROUTE_ASSET).use { input ->
+                    resinFile.outputStream().use { output -> input.copyTo(output) }
+                }
+                prefs.edit().putString("resin_asset", RESIN_ROUTE_ASSET).apply()
+                overlayController.log("已释放内置合成台路线：" + resinFile.name)
+            } catch (e: Exception) {
+                overlayController.log("未找到合成台路线：" + resinFile.absolutePath)
+                return
+            }
+        }
+        val check = pathingController.preflight()
+        if (!check.ready) {
+            overlayController.log("合成台导航前置未满足：" + (check.reason ?: ""))
+            overlayController.setPathingStatus(check.reason ?: "前置未满足")
+            return
+        }
+        PocketLog.i(TAG, "合成台导航：路线 " + resinFile.name + "，启动")
+        pathingRouteStore.useFile(resinFile)
+        pathingController.startRoute()
+    }
+
     private fun refreshPathingPanel() {
         if (!::pathingRouteStore.isInitialized || !::pathingSettingsRepository.isInitialized) return
         overlayController.showPathing(pathingRouteStore.label(), pathingRouteStore.hasSelection())
@@ -496,6 +540,7 @@ class TriggerForegroundService : Service() {
 
         /** 内置凯瑟琳路线：assets/pathing/autoquest/ 下的冒险家协会路线。 */
         private const val KATHERINE_ROUTE_ASSET = "pathing/autoquest/冒险家协会_璃月.json"
+        private const val RESIN_ROUTE_ASSET = "pathing/autoquest/合成台_璃月.json"
 
         /** 仅 Debug：ADB 广播直接启动坐标显示/停止，便于真机回归。 */
         const val ACTION_DEBUG_READOUT = "com.bettergi.pocket.debug.PATHING_READOUT"
