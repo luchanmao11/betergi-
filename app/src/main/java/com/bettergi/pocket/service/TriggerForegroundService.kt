@@ -382,14 +382,15 @@ class TriggerForegroundService : Service() {
         val routeDir = File(getExternalFilesDir(null), "pathing-routes")
         val resinFile = File(routeDir, "resin.route")
         val prefs = getSharedPreferences("autoquest_route", MODE_PRIVATE)
+        val expectedSource = RESIN_ROUTE_ASSET + "|" + RESIN_ROUTE_VERSION
         val source = prefs.getString("resin_asset", null)
-        if (!resinFile.isFile || source != RESIN_ROUTE_ASSET) {
+        if (!resinFile.isFile || source != expectedSource) {
             try {
                 routeDir.mkdirs()
                 assets.open(RESIN_ROUTE_ASSET).use { input ->
                     resinFile.outputStream().use { output -> input.copyTo(output) }
                 }
-                prefs.edit().putString("resin_asset", RESIN_ROUTE_ASSET).apply()
+                prefs.edit().putString("resin_asset", expectedSource).apply()
                 overlayController.log("已释放内置合成台路线：" + resinFile.name)
             } catch (e: Exception) {
                 overlayController.log("未找到合成台路线：" + resinFile.absolutePath)
@@ -541,6 +542,8 @@ class TriggerForegroundService : Service() {
         /** 内置凯瑟琳路线：assets/pathing/autoquest/ 下的冒险家协会路线。 */
         private const val KATHERINE_ROUTE_ASSET = "pathing/autoquest/冒险家协会_璃月.json"
         private const val RESIN_ROUTE_ASSET = "pathing/autoquest/合成台_璃月.json"
+        /** 修改内置路线后递增，强制覆盖旧的自动释放文件。 */
+        private const val RESIN_ROUTE_VERSION = "v2"
 
         /** 仅 Debug：ADB 广播直接启动坐标显示/停止，便于真机回归。 */
         const val ACTION_DEBUG_READOUT = "com.bettergi.pocket.debug.PATHING_READOUT"
