@@ -118,6 +118,13 @@ class TriggerForegroundService : Service() {
             captureController = captureController,
             features = listOf(
                 AutoPickFeature(),
+                AutoResinFeature(
+                    assets = recognitionAssets,
+                    overlay = overlayController,
+                    navigateToCraftBench = { goToResinRoute() },
+                    isNavigating = { ::pathingController.isInitialized && pathingController.isRouteRunning() },
+                    stopNavigate = { if (::pathingController.isInitialized) pathingController.stop() },
+                ),
                 AutoQuestFeature(
                     assets = recognitionAssets,
                     overlay = overlayController,
@@ -126,13 +133,6 @@ class TriggerForegroundService : Service() {
                     stopNavigate = { if (::pathingController.isInitialized) pathingController.stop() },
                     catalog = runCatching { CommissionCatalogProvider.get(applicationContext) }.getOrNull(),
                     stateStore = CommissionStateStore(getSharedPreferences("commission_state", MODE_PRIVATE)),
-                ),
-                AutoResinFeature(
-                    assets = recognitionAssets,
-                    overlay = overlayController,
-                    navigateToCraftBench = { goToResinRoute() },
-                    isNavigating = { ::pathingController.isInitialized && pathingController.isRouteRunning() },
-                    stopNavigate = { if (::pathingController.isInitialized) pathingController.stop() },
                 ),
                 AutoSkipFeature(recognitionAssets, overlayController),
             ),

@@ -49,10 +49,6 @@ class TriggerSettingsRepository(context: Context) {
         update { it.copy(autoQuestEnabled = enabled) }
     }
 
-    fun setAutoResinEnabled(enabled: Boolean) {
-        update { it.copy(autoResinEnabled = enabled) }
-    }
-
     private fun update(transform: (TriggerSettings) -> TriggerSettings) {
         val newValue: TriggerSettings
         synchronized(lock) {
@@ -68,7 +64,6 @@ class TriggerSettingsRepository(context: Context) {
                 .putBoolean(KEY_QUICK_SKIP, updated.quickSkipDialogueEnabled)
                 .putBoolean(KEY_AUTO_LAUNCH_GENSHIN, updated.autoLaunchGenshinEnabled)
                 .putBoolean(KEY_AUTO_QUEST, updated.autoQuestEnabled)
-                .putBoolean(KEY_AUTO_RESIN, updated.autoResinEnabled)
                 .apply()
         }
         listeners.forEach { listener ->
@@ -83,7 +78,6 @@ class TriggerSettingsRepository(context: Context) {
         quickSkipDialogueEnabled = prefs.getBoolean(KEY_QUICK_SKIP, true),
         autoLaunchGenshinEnabled = prefs.getBoolean(KEY_AUTO_LAUNCH_GENSHIN, false),
         autoQuestEnabled = prefs.getBoolean(KEY_AUTO_QUEST, false),
-        autoResinEnabled = prefs.getBoolean(KEY_AUTO_RESIN, false),
     )
 
     private companion object {
@@ -94,6 +88,5 @@ class TriggerSettingsRepository(context: Context) {
         const val KEY_QUICK_SKIP = "quickSkipDialogueEnabled"
         const val KEY_AUTO_LAUNCH_GENSHIN = "autoLaunchGenshinEnabled"
         const val KEY_AUTO_QUEST = "autoQuestEnabled"
-        const val KEY_AUTO_RESIN = "autoResinEnabled"
     }
 }

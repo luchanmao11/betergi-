@@ -37,7 +37,7 @@ class AutoResinFeature(
     private var nextActAtMs = 0L
     private var recipeSelected = false
     private var craftsThisRun = 0
-    private var doneThisRun = false
+
     private var loggedState = false
     private var navigationStarted = false
     private var arrived = false
@@ -45,14 +45,22 @@ class AutoResinFeature(
     private var lastNavAtMs = 0L
 
     override fun isEnabled(settings: TriggerSettings): Boolean {
-        val on = settings.screenShareEnabled && settings.autoResinEnabled && !doneThisRun
-        if (!on && navigationStarted) {
-            runCatching { stopNavigate() }
+        val enabled = settings.screenShareEnabled && settings.autoQuestEnabled
+        if (!enabled) {
+            // 总开关关闭：复位阶段闸门，并停掉可能还在跑的导航。
+            if (navigationStarted) {
+                runCatching { stopNavigate() }
+            }
             navigationStarted = false
             arrived = false
             navAttempts = 0
+            craftsThisRun = 0
+            recipeSelected = false
+            loggedState = false
+            AutoModuleGate.resinFinished = false
+            return false
         }
-        return on
+        return !AutoModuleGate.resinFinished
     }
 
     override fun onTick(tick: FeatureTick, settings: TriggerSettings, actions: ActionEmitter) {
@@ -76,7 +84,11 @@ class AutoResinFeature(
             val atBench = found(content, "CraftEntry") || found(content, "CraftButton")
             if (atBench) {
                 arrived = true
-            } else if (navAttempts < MAX_NAV_ATTEMPTS && now - lastNavAtMs >= NAV_RETRY_MS) {
+            } else if (navAttempts >= MAX_NAV_ATTEMPTS) {
+                overlay.log("[树脂] 多次导航未到合成台，跳过合成")
+                AutoModuleGate.resinFinished = true
+                return
+            } else if (now - lastNavAtMs >= NAV_RETRY_MS) {
                 lastNavAtMs = now
                 navAttempts++
                 navigationStarted = true
@@ -116,8 +128,9 @@ class AutoResinFeature(
             }
             if (!ResinPolicy.shouldCraft(state)) {
                 overlay.log("[树脂] 无需合成（浓缩=${state.condensed}，原粹=${state.original}）")
-                doneThisRun = tapIfFound(content, "CloseButton", actions)
-                if (!doneThisRun) doneThisRun = true
+                tapIfFound(content, "CloseButton", actions)
+                AutoModuleGate.resinFinished = true
+                overlay.log("[树脂] 合成阶段结束，进入委托阶段")
                 return true
             }
             if (!recipeSelected) {

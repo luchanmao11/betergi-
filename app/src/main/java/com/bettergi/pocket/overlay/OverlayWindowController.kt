@@ -126,8 +126,6 @@ class OverlayWindowController(
     private var rowAutoPick: View? = null
     private var switchAutoQuest: SwitchCompat? = null
     private var rowAutoQuest: View? = null
-    private var switchAutoResin: SwitchCompat? = null
-    private var rowAutoResin: View? = null
     private var rowLaunch: View? = null
     private var pathingRow: View? = null
     private var pathingStatus: TextView? = null
@@ -188,7 +186,6 @@ class OverlayWindowController(
             quickSkipChip?.isSelected = settings.quickSkipDialogueEnabled
             switchAutoPick?.isChecked = settings.autoPickEnabled
             switchAutoQuest?.isChecked = settings.autoQuestEnabled
-            switchAutoResin?.isChecked = settings.autoResinEnabled
             autoLaunchChip?.isSelected = settings.autoLaunchGenshinEnabled
             applyFeatureEnabled(settings)
             refreshLaunchHint()
@@ -229,8 +226,6 @@ class OverlayWindowController(
         }
         switchAutoQuest = root.findViewById(R.id.overlay_switch_auto_quest)
         rowAutoQuest = root.findViewById(R.id.overlay_row_auto_quest)
-        switchAutoResin = root.findViewById(R.id.overlay_switch_auto_resin)
-        rowAutoResin = root.findViewById(R.id.overlay_row_auto_resin)
         rowLaunch = root.findViewById(R.id.overlay_row_launch)
         pathingRow = root.findViewById(R.id.overlay_row_pathing)
         pathingStatus = root.findViewById<TextView>(R.id.overlay_pathing_status).apply { text = pathingSummary }
@@ -300,27 +295,16 @@ class OverlayWindowController(
             settingsRepository.setAutoPickEnabled(checked); BaiduAnalytics.event("auto_pick_toggle", checked.toString())
             if (checked) InputAccessibilityService.ensureEnabled(themedContext, "请开启无障碍权限，才能模拟点击拾取")
         } }
-        switchAutoQuest?.contentDescription = "自动委托"
+        switchAutoQuest?.contentDescription = "合成委托"
         switchAutoQuest?.setOnCheckedChangeListener { _, checked ->
             if (!updatingUi) {
                 if (!settingsRepository.get().screenShareEnabled) { hintNeedShare(); updatingUi = true
                     switchAutoQuest?.isChecked = settingsRepository.get().autoQuestEnabled; updatingUi = false }
                 else { settingsRepository.setAutoQuestEnabled(checked); BaiduAnalytics.event("auto_quest_toggle", checked.toString())
-                    if (checked) InputAccessibilityService.ensureEnabled(themedContext, "请开启无障碍权限，才能自动完成委托") }
+                    if (checked) InputAccessibilityService.ensureEnabled(themedContext, "请开启无障碍权限，才能自动合成与完成委托") }
             }
         }
         rowAutoQuest?.setOnClickListener { if (!settingsRepository.get().screenShareEnabled) hintNeedShare() else switchAutoQuest?.toggle() }
-        switchAutoResin?.contentDescription = "自动合成浓缩树脂"
-        switchAutoResin?.setOnCheckedChangeListener { _, checked ->
-            if (!updatingUi) {
-                if (!settingsRepository.get().screenShareEnabled) { hintNeedShare(); updatingUi = true
-                    switchAutoResin?.isChecked = settingsRepository.get().autoResinEnabled; updatingUi = false }
-                else { settingsRepository.setAutoResinEnabled(checked)
-                    BaiduAnalytics.event("auto_resin_toggle", checked.toString())
-                    if (checked) InputAccessibilityService.ensureEnabled(themedContext, "请开启无障碍权限，才能自动合成") }
-            }
-        }
-        rowAutoResin?.setOnClickListener { if (!settingsRepository.get().screenShareEnabled) hintNeedShare() else switchAutoResin?.toggle() }
         OverlayUi.leadingIcon(quickSkipChip!!, R.drawable.ic_ui_fast_forward, size = 14)
         OverlayUi.leadingIcon(autoLaunchChip!!, R.drawable.ic_ui_autorenew, size = 14)
         TooltipCompat.setTooltipText(quickSkipChip!!, "快速跳过：对话中点击屏幕下方继续")
@@ -488,8 +472,6 @@ class OverlayWindowController(
         rowAutoPick = null
         switchAutoQuest = null
         rowAutoQuest = null
-        switchAutoResin = null
-        rowAutoResin = null
         rowLaunch = null
         pathingRow = null
         pathingStatus = null
@@ -652,9 +634,6 @@ class OverlayWindowController(
         switchAutoQuest?.isEnabled = shareOn
         switchAutoQuest?.alpha = if (shareOn) 1f else .38f
         rowAutoQuest?.alpha = if (shareOn) 1f else .45f
-        switchAutoResin?.isEnabled = shareOn
-        switchAutoResin?.alpha = if (shareOn) 1f else .38f
-        rowAutoResin?.alpha = if (shareOn) 1f else .45f
         switchAutoPick?.isEnabled = shareOn
         rowAutoPick?.alpha = if (shareOn) 1f else .45f
         quickSkipChip?.apply { alpha = if (shareOn) 1f else .38f
