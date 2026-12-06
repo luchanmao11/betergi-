@@ -28,25 +28,9 @@
       "id": 3,
       "action": "",
       "move_mode": "walk",
-      "type": "path",
-      "x": 258.5,
-      "y": -658.4
-    },
-    {
-      "id": 4,
-      "action": "",
-      "move_mode": "walk",
-      "type": "path",
-      "x": 261.5,
-      "y": -658.4
-    },
-    {
-      "id": 5,
-      "action": "",
-      "move_mode": "walk",
       "type": "target",
-      "x": 261.5,
-      "y": -650.3
+      "x": 265.82,
+      "y": -653.12
     }
   ]
 }
