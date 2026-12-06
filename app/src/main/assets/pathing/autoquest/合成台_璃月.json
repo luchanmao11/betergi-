@@ -18,19 +18,19 @@
     },
     {
       "id": 2,
-      "action": "",
-      "move_mode": "walk",
+      "x": 258.4609375,
+      "y": -658.4111328125,
       "type": "path",
-      "x": 266.3,
-      "y": -653.6
+      "move_mode": "walk",
+      "action": ""
     },
     {
       "id": 3,
-      "action": "",
-      "move_mode": "walk",
+      "x": 266.3046875,
+      "y": -653.61328125,
       "type": "target",
-      "x": 266.75,
-      "y": -650.86
+      "move_mode": "walk",
+      "action": ""
     }
   ]
 }
