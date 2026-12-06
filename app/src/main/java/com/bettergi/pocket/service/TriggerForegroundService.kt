@@ -543,7 +543,7 @@ class TriggerForegroundService : Service() {
         private const val KATHERINE_ROUTE_ASSET = "pathing/autoquest/冒险家协会_璃月.json"
         private const val RESIN_ROUTE_ASSET = "pathing/autoquest/合成台_璃月.json"
         /** 修改内置路线后递增，强制覆盖旧的自动释放文件。 */
-        private const val RESIN_ROUTE_VERSION = "v2"
+        private const val RESIN_ROUTE_VERSION = "v3"
 
         /** 仅 Debug：ADB 广播直接启动坐标显示/停止，便于真机回归。 */
         const val ACTION_DEBUG_READOUT = "com.bettergi.pocket.debug.PATHING_READOUT"
