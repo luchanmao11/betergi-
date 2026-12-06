@@ -3,6 +3,8 @@ package com.bettergi.pocket.feature.autoquest
 import android.util.Log
 import com.bettergi.pocket.feature.autoquest.plan.CommissionCatalog
 import com.bettergi.pocket.feature.autoquest.plan.CommissionPanelScanner
+import com.bettergi.pocket.feature.autoquest.plan.CommissionStateStore
+import com.bettergi.pocket.trigger.DialogueGate
 import com.bettergi.pocket.input.ActionEmitter
 import com.bettergi.pocket.input.ClickAction
 import com.bettergi.pocket.overlay.OverlayWindowController
@@ -37,6 +39,7 @@ class AutoQuestFeature(
     private val stopNavigate: () -> Unit,
     /** 内置委托库；为空时只记日志、不做匹配。 */
     private val catalog: CommissionCatalog? = null,
+    private val stateStore: CommissionStateStore? = null,
 ) : TriggerFeature {
 
     override val key: String = "AutoQuest"
@@ -74,6 +77,7 @@ class AutoQuestFeature(
                 overlay.log("[委托] 开关已关闭，停止本轮")
             }
             missingTemplates.clear()
+            DialogueGate.autoQuestOwnsDialogue = false
             resetRound()
             state = QuestState.IDLE
             return false
@@ -121,6 +125,8 @@ class AutoQuestFeature(
         if (navigationStarted) {
             navigationStarted = false
             arrived = true
+            DialogueGate.autoQuestOwnsDialogue = true
+            logTodayState()
             overlay.log("[委托] 已到凯瑟琳附近")
         }
 
@@ -131,6 +137,7 @@ class AutoQuestFeature(
             found(content, "KatherinePrompt")
         ) {
             arrived = true
+            DialogueGate.autoQuestOwnsDialogue = true
             state = QuestState.IN_KATHERINE_TALK
             return handleKatherineSide(content, actions, now)
         }
@@ -171,7 +178,8 @@ class AutoQuestFeature(
                 }
                 if (tapIfFound(content, "DispatchConfirm", actions)) {
                     lastDispatchActionAt = now
-                    overlay.log("[委托] 确认")
+                    stateStore?.markDispatched()
+                    overlay.log("[委托] 确认派遣（已记录）")
                     return true
                 }
             }
@@ -179,6 +187,8 @@ class AutoQuestFeature(
                 dispatchPhase = 0
                 doneThisRound = true
                 state = QuestState.FINISHED
+                DialogueGate.autoQuestOwnsDialogue = false
+                logTodayState()
                 overlay.log("[委托] 今日委托与派遣已完成")
             }
             return false
@@ -252,6 +262,14 @@ class AutoQuestFeature(
 
     private fun found(content: CaptureContent, name: String): Boolean = find(content, name) != null
 
+    private fun logTodayState() {
+        val today = stateStore?.today() ?: return
+        overlay.log(
+            "[委托] 状态：日期=${today.date} 奖励已领=${today.rewardClaimed} " +
+                "派遣已做=${today.dispatched} 完成数=${today.completed}",
+        )
+    }
+
     private fun resetRound() {
         navigationStarted = false
         arrived = false
@@ -261,6 +279,7 @@ class AutoQuestFeature(
         lastDispatchActionAt = 0L
         lastDispatchSeenAt = 0L
         doneThisRound = false
+        DialogueGate.autoQuestOwnsDialogue = false
         nextActAtMs = 0L
         nextScanAtMs = 0L
     }

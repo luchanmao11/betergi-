@@ -6,6 +6,7 @@ import com.bettergi.pocket.input.ClickAction
 import com.bettergi.pocket.recognition.RecognitionAssets
 import com.bettergi.pocket.recognition.area.Region
 import com.bettergi.pocket.settings.TriggerSettings
+import com.bettergi.pocket.trigger.DialogueGate
 import com.bettergi.pocket.trigger.FeatureTick
 import com.bettergi.pocket.trigger.TriggerFeature
 import com.bettergi.pocket.trigger.screenBottomCenter
@@ -27,6 +28,8 @@ class AutoSkipFeature(
         settings.screenShareEnabled && settings.autoSkipEnabled
 
     override fun onTick(tick: FeatureTick, settings: TriggerSettings, actions: ActionEmitter) {
+        // 自动委托在凯瑟琳对话里要点指定选项，期间自动对话让出，避免抢点。
+        if (DialogueGate.autoQuestOwnsDialogue) return
         val content = tick.content ?: return
         if (!isDialogueScene(content, assets)) return
         events?.onTalkHistoryMatched()

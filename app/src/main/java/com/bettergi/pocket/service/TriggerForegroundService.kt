@@ -41,6 +41,7 @@ import com.bettergi.pocket.recognition.RecognitionAssets
 import com.bettergi.pocket.settings.TriggerSettings
 import com.bettergi.pocket.settings.TriggerSettingsRepository
 import com.bettergi.pocket.feature.autoquest.plan.CommissionCatalogProvider
+import com.bettergi.pocket.feature.autoquest.plan.CommissionStateStore
 import com.bettergi.pocket.util.PocketLog
 import com.bettergi.pocket.trigger.TriggerEngine
 
@@ -116,7 +117,6 @@ class TriggerForegroundService : Service() {
             captureController = captureController,
             features = listOf(
                 AutoPickFeature(),
-                AutoSkipFeature(recognitionAssets, overlayController),
                 AutoQuestFeature(
                     assets = recognitionAssets,
                     overlay = overlayController,
@@ -124,7 +124,9 @@ class TriggerForegroundService : Service() {
                     isNavigating = { ::pathingController.isInitialized && pathingController.isRouteRunning() },
                     stopNavigate = { if (::pathingController.isInitialized) pathingController.stop() },
                     catalog = runCatching { CommissionCatalogProvider.get(applicationContext) }.getOrNull(),
+                    stateStore = CommissionStateStore(getSharedPreferences("commission_state", MODE_PRIVATE)),
                 ),
+                AutoSkipFeature(recognitionAssets, overlayController),
             ),
             actionController = AccessibilityAutomationController(overlayController),
         )
