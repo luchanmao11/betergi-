@@ -164,6 +164,14 @@ class AutoQuestFeature(
     }
 
     private fun handleKatherineSide(content: CaptureContent, actions: ActionEmitter, now: Long): Boolean {
+        // 通过历练点兑换委托奖励会弹确认框：确认领取。
+        if (tapIfFound(content, "ClaimConfirm", actions)) {
+            stateStore?.markRewardClaimed()
+            logTodayState()
+            overlay.log("[委托] 确认领取委托奖励")
+            return true
+        }
+
         // 探索派遣：领奖 → 再次派遣（沿用上次队伍）→ 确认。
         if (dispatchPhase > 0) {
             val panelVisible = found(content, "DispatchPanel")

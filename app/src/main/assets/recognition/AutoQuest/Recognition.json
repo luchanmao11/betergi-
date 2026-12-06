@@ -90,6 +90,11 @@
       "type": "TemplateMatch",
       "template": "book_entry.png",
       "threshold": 0.8
+    },
+    "ClaimConfirm": {
+      "type": "TemplateMatch",
+      "template": "claim_confirm.png",
+      "threshold": 0.8
     }
   }
 }
