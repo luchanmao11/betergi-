@@ -98,6 +98,9 @@ class InputAccessibilityService : AccessibilityService() {
         @Volatile
         private var instance: InputAccessibilityService? = null
 
+        /** 回桌面（用于每日流水线结束时退出游戏界面）。 */
+        fun pressHome(): Boolean = instance?.performGlobalAction(GLOBAL_ACTION_HOME) ?: false
+
         @Volatile
         private var lastAppPackage: String? = null
 

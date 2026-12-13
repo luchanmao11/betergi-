@@ -6,6 +6,8 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
 import android.content.Intent
+import android.os.Handler
+import android.os.Looper
 import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.IBinder
@@ -19,6 +21,11 @@ import com.bettergi.pocket.capture.ScreenCaptureController
 import com.bettergi.pocket.feature.autopick.AutoPickFeature
 import com.bettergi.pocket.feature.autoskip.AutoSkipFeature
 import com.bettergi.pocket.feature.autoquest.AutoQuestFeature
+import com.bettergi.pocket.feature.daily.DailyExit
+import com.bettergi.pocket.feature.daily.DailyStage
+import com.bettergi.pocket.feature.daily.DailyStateStore
+import com.bettergi.pocket.feature.daily.MonthlyCardFeature
+import com.bettergi.pocket.feature.domain.DomainFeature
 import com.bettergi.pocket.feature.resin.AutoResinFeature
 import com.bettergi.pocket.genshin.GenshinLaunchMonitor
 import com.bettergi.pocket.genshin.GenshinLauncher
@@ -53,6 +60,8 @@ class TriggerForegroundService : Service() {
     private lateinit var genshinLauncher: GenshinLauncher
     private lateinit var genshinLaunchMonitor: GenshinLaunchMonitor
     private lateinit var recognitionAssets: RecognitionAssets
+    private lateinit var dailyStateStore: DailyStateStore
+    private val mainHandler = Handler(Looper.getMainLooper())
     private var phoneHud: PhoneHud? = null
     private lateinit var engine: TriggerEngine
     private lateinit var pathingController: PathingController
@@ -81,6 +90,8 @@ class TriggerForegroundService : Service() {
     override fun onCreate() {
         super.onCreate()
         settingsRepository = TriggerSettingsRepository(applicationContext)
+        dailyStateStore = DailyStateStore(getSharedPreferences("daily_state", MODE_PRIVATE))
+        runCatching { dailyStateStore.setStage(dailyStateStore.nextStage()) }
         captureController = ScreenCaptureController(applicationContext) {
             if (settingsRepository.get().screenShareEnabled) {
                 settingsRepository.setScreenShareEnabled(false)
@@ -118,12 +129,24 @@ class TriggerForegroundService : Service() {
             captureController = captureController,
             features = listOf(
                 AutoPickFeature(),
+                MonthlyCardFeature(recognitionAssets, overlayController) { advanceMonthlyCard() },
                 AutoResinFeature(
                     assets = recognitionAssets,
                     overlay = overlayController,
                     navigateToCraftBench = { goToResinRoute() },
                     isNavigating = { ::pathingController.isInitialized && pathingController.isRouteRunning() },
                     stopNavigate = { if (::pathingController.isInitialized) pathingController.stop() },
+                    onFinished = { advanceResin() },
+                ),
+                DomainFeature(
+                    assets = recognitionAssets,
+                    overlay = overlayController,
+                    navigateToDomain = {
+                        overlayController.log("副本路线未配置，跳过副本阶段")
+                        false
+                    },
+                    isNavigating = { ::pathingController.isInitialized && pathingController.isRouteRunning() },
+                    onFinished = { advanceDomain() },
                 ),
                 AutoQuestFeature(
                     assets = recognitionAssets,
@@ -133,12 +156,14 @@ class TriggerForegroundService : Service() {
                     stopNavigate = { if (::pathingController.isInitialized) pathingController.stop() },
                     catalog = runCatching { CommissionCatalogProvider.get(applicationContext) }.getOrNull(),
                     stateStore = CommissionStateStore(getSharedPreferences("commission_state", MODE_PRIVATE)),
+                    onFinished = { advanceCommission() },
                 ),
                 AutoSkipFeature(recognitionAssets, overlayController),
             ),
             actionController = AccessibilityAutomationController(overlayController),
         )
         if (BuildConfig.PATHING_ENABLED) initializePathing()
+        mainHandler.postDelayed(dailyExitWatch, DAILY_EXIT_POLL_MS)
         settingsRepository.addListener(settingsListener)
         genshinLaunchMonitor.start()
     }
@@ -207,6 +232,9 @@ class TriggerForegroundService : Service() {
                 overlayController.show()
                 refreshPathingPanel()
                 InputAccessibilityService.promptIfDisconnected(applicationContext)
+                if (intent.getBooleanExtra("boot_start", false)) {
+                    PocketLog.i(TAG, "开机自启：服务已启动，等待用户授权共享屏幕")
+                }
             }
             ACTION_PATHING_ROUTE -> refreshPathingPanel()
             ACTION_DEBUG_READOUT -> if (BuildConfig.DEBUG && BuildConfig.PATHING_ENABLED) {
@@ -292,6 +320,7 @@ class TriggerForegroundService : Service() {
     }
 
     override fun onDestroy() {
+        mainHandler.removeCallbacks(dailyExitWatch)
         settingsRepository.removeListener(settingsListener)
         shutdown()
         super.onDestroy()
@@ -406,6 +435,41 @@ class TriggerForegroundService : Service() {
         PocketLog.i(TAG, "合成台导航：路线 " + resinFile.name + "，启动")
         pathingRouteStore.useFile(resinFile)
         pathingController.startRoute()
+    }
+
+    private fun advanceMonthlyCard() {
+        dailyStateStore.markMonthlyCard()
+        dailyStateStore.setStage(dailyStateStore.nextStage())
+        PocketLog.i(TAG, "每日流水线：月卡完成，下一阶段 " + DailyStage.current.name)
+    }
+
+    private fun advanceResin() {
+        dailyStateStore.markResin()
+        dailyStateStore.setStage(dailyStateStore.nextStage())
+        PocketLog.i(TAG, "每日流水线：树脂完成，下一阶段 " + DailyStage.current.name)
+    }
+
+    private fun advanceDomain() {
+        dailyStateStore.markDomain()
+        dailyStateStore.setStage(dailyStateStore.nextStage())
+        PocketLog.i(TAG, "每日流水线：副本完成/跳过，下一阶段 " + DailyStage.current.name)
+    }
+
+    private fun advanceCommission() {
+        dailyStateStore.markCommission()
+        dailyStateStore.setStage(DailyStage.Stage.EXIT)
+        PocketLog.i(TAG, "每日流水线：委托完成，准备退出")
+    }
+
+    private val dailyExitWatch = object : Runnable {
+        override fun run() {
+            if (dailyStateStore.today().stage == DailyStage.Stage.EXIT) {
+                DailyExit.finish()
+                dailyStateStore.setStage(DailyStage.Stage.DONE)
+                PocketLog.i(TAG, "每日流水线：全部完成")
+            }
+            mainHandler.postDelayed(this, DAILY_EXIT_POLL_MS)
+        }
     }
 
     private fun refreshPathingPanel() {
@@ -540,6 +604,7 @@ class TriggerForegroundService : Service() {
         const val ACTION_PATHING_ROUTE = "com.bettergi.pocket.action.PATHING_ROUTE"
 
         /** 内置凯瑟琳路线：assets/pathing/autoquest/ 下的冒险家协会路线。 */
+        private const val DAILY_EXIT_POLL_MS = 2000L
         private const val KATHERINE_ROUTE_ASSET = "pathing/autoquest/冒险家协会_璃月.json"
         private const val RESIN_ROUTE_ASSET = "pathing/autoquest/合成台_璃月.json"
         /** 修改内置路线后递增，强制覆盖旧的自动释放文件。 */

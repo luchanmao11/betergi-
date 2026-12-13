@@ -7,6 +7,7 @@ import com.bettergi.pocket.recognition.CaptureContent
 import com.bettergi.pocket.recognition.RecognitionAssets
 import com.bettergi.pocket.recognition.area.Region
 import com.bettergi.pocket.settings.TriggerSettings
+import com.bettergi.pocket.feature.daily.DailyStage
 import com.bettergi.pocket.trigger.DialogueGate
 import com.bettergi.pocket.trigger.FeatureTick
 import com.bettergi.pocket.trigger.TriggerFeature
@@ -29,6 +30,7 @@ class AutoResinFeature(
     private val navigateToCraftBench: () -> Unit = {},
     private val isNavigating: () -> Boolean = { false },
     private val stopNavigate: () -> Unit = {},
+    private val onFinished: () -> Unit = {},
 ) : TriggerFeature {
 
     override val key: String = "AutoResin"
@@ -45,22 +47,18 @@ class AutoResinFeature(
     private var lastNavAtMs = 0L
 
     override fun isEnabled(settings: TriggerSettings): Boolean {
-        val enabled = settings.screenShareEnabled && settings.autoQuestEnabled
+        val enabled = settings.screenShareEnabled && settings.autoQuestEnabled &&
+            DailyStage.current == DailyStage.Stage.RESIN
         if (!enabled) {
-            // 总开关关闭：复位阶段闸门，并停掉可能还在跑的导航。
-            if (navigationStarted) {
-                runCatching { stopNavigate() }
-            }
             navigationStarted = false
             arrived = false
             navAttempts = 0
             craftsThisRun = 0
             recipeSelected = false
             loggedState = false
-            AutoModuleGate.resinFinished = false
             return false
         }
-        return !AutoModuleGate.resinFinished
+        return true
     }
 
     override fun onTick(tick: FeatureTick, settings: TriggerSettings, actions: ActionEmitter) {
@@ -86,7 +84,7 @@ class AutoResinFeature(
                 arrived = true
             } else if (navAttempts >= MAX_NAV_ATTEMPTS) {
                 overlay.log("[树脂] 多次导航未到合成台，跳过合成")
-                AutoModuleGate.resinFinished = true
+                onFinished()
                 return
             } else if (now - lastNavAtMs >= NAV_RETRY_MS) {
                 lastNavAtMs = now
@@ -129,8 +127,8 @@ class AutoResinFeature(
             if (!ResinPolicy.shouldCraft(state)) {
                 overlay.log("[树脂] 无需合成（浓缩=${state.condensed}，原粹=${state.original}）")
                 tapIfFound(content, "CloseButton", actions)
-                AutoModuleGate.resinFinished = true
-                overlay.log("[树脂] 合成阶段结束，进入委托阶段")
+                onFinished()
+                overlay.log("[树脂] 合成阶段结束，进入下一阶段")
                 return true
             }
             if (!recipeSelected) {

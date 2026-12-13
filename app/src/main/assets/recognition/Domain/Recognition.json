@@ -1,0 +1,45 @@
+{
+  "version": 1,
+  "objects": {
+    "DomainEnter": {
+      "type": "TemplateMatch",
+      "template": "domain_enter.png",
+      "threshold": 0.8
+    },
+    "DomainConfirm": {
+      "type": "TemplateMatch",
+      "template": "domain_confirm.png",
+      "threshold": 0.8
+    },
+    "DomainStart": {
+      "type": "TemplateMatch",
+      "template": "domain_start.png",
+      "threshold": 0.8
+    },
+    "ClaimReward": {
+      "type": "TemplateMatch",
+      "template": "claim_reward.png",
+      "threshold": 0.8
+    },
+    "ResinChoice": {
+      "type": "TemplateMatch",
+      "template": "resin_choice.png",
+      "threshold": 0.8
+    },
+    "ClaimConfirm": {
+      "type": "TemplateMatch",
+      "template": "claim_confirm.png",
+      "threshold": 0.8
+    },
+    "AgainButton": {
+      "type": "TemplateMatch",
+      "template": "again_button.png",
+      "threshold": 0.8
+    },
+    "ExitDomain": {
+      "type": "TemplateMatch",
+      "template": "exit_domain.png",
+      "threshold": 0.8
+    }
+  }
+}

@@ -4,7 +4,7 @@ import android.util.Log
 import com.bettergi.pocket.feature.autoquest.plan.CommissionCatalog
 import com.bettergi.pocket.feature.autoquest.plan.CommissionPanelScanner
 import com.bettergi.pocket.feature.autoquest.plan.CommissionStateStore
-import com.bettergi.pocket.feature.resin.AutoModuleGate
+import com.bettergi.pocket.feature.daily.DailyStage
 import com.bettergi.pocket.trigger.DialogueGate
 import com.bettergi.pocket.trigger.screenBottomCenter
 import com.bettergi.pocket.input.ActionEmitter
@@ -42,6 +42,7 @@ class AutoQuestFeature(
     /** 内置委托库；为空时只记日志、不做匹配。 */
     private val catalog: CommissionCatalog? = null,
     private val stateStore: CommissionStateStore? = null,
+    private val onFinished: () -> Unit = {},
 ) : TriggerFeature {
 
     override val key: String = "AutoQuest"
@@ -75,7 +76,8 @@ class AutoQuestFeature(
     private val missingTemplates = HashSet<String>()
 
     override fun isEnabled(settings: TriggerSettings): Boolean {
-        val on = settings.screenShareEnabled && settings.autoQuestEnabled
+        val on = settings.screenShareEnabled && settings.autoQuestEnabled &&
+            DailyStage.current == DailyStage.Stage.COMMISSION
         if (!on) {
             if (navigationStarted) {
                 runCatching { stopNavigate() }
@@ -95,8 +97,6 @@ class AutoQuestFeature(
 
     override fun onTick(tick: FeatureTick, settings: TriggerSettings, actions: ActionEmitter) {
         val content = tick.content ?: return
-        // 合成委托模块：先树脂、后委托；树脂阶段没结束前委托不动。
-        if (!AutoModuleGate.resinFinished) return
         lastScreenWidth = tick.screenWidth
         lastScreenHeight = tick.screenHeight
         val now = System.currentTimeMillis()
@@ -208,6 +208,7 @@ class AutoQuestFeature(
                 DialogueGate.autoQuestOwnsDialogue = false
                 logTodayState()
                 overlay.log("[委托] 今日委托与派遣已完成")
+                onFinished()
             }
             return false
         }
