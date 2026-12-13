@@ -70,6 +70,7 @@ class TriggerForegroundService : Service() {
     private lateinit var pathingRouteStore: PathingRouteStore
     private lateinit var pathingWindow: PathingWindow
     private val debugRecoveryRequested = java.util.concurrent.atomic.AtomicBoolean(false)
+    private var autoQuestWasEnabled = false
 
     @Volatile
     private var requestingCapturePermission = false
@@ -78,6 +79,15 @@ class TriggerForegroundService : Service() {
     private var shutDown = false
 
     private val settingsListener: (TriggerSettings) -> Unit = { settings ->
+        if (settings.autoQuestEnabled && !autoQuestWasEnabled) {
+            val state = dailyStateStore.today()
+            if (state.stage == DailyStage.Stage.DONE || state.stage == DailyStage.Stage.EXIT) {
+                dailyStateStore.resetToday()
+                dailyStateStore.setStage(dailyStateStore.nextStage())
+                PocketLog.i(TAG, "合成委托重新开启：重置今日流水线，从 " + DailyStage.current.name + " 开始")
+            }
+        }
+        autoQuestWasEnabled = settings.autoQuestEnabled
         if (settings.screenShareEnabled) {
             if (!captureController.isRunning()) {
                 requestCapturePermission()
@@ -93,6 +103,7 @@ class TriggerForegroundService : Service() {
         settingsRepository = TriggerSettingsRepository(applicationContext)
         dailyStateStore = DailyStateStore(getSharedPreferences("daily_state", MODE_PRIVATE))
         runCatching { dailyStateStore.setStage(dailyStateStore.nextStage()) }
+        autoQuestWasEnabled = settingsRepository.get().autoQuestEnabled
         captureController = ScreenCaptureController(applicationContext) {
             if (settingsRepository.get().screenShareEnabled) {
                 settingsRepository.setScreenShareEnabled(false)
@@ -434,6 +445,30 @@ class TriggerForegroundService : Service() {
         pathingController.startRoute()
     }
 
+    /** 某个模块开关关掉时，跳过对应阶段，避免流水线卡住。 */
+    private fun skipDisabledStageIfNeeded() {
+        val settings = settingsRepository.get()
+        if (!settings.autoQuestEnabled) return
+        val stage = dailyStateStore.today().stage
+        val disabled = when (stage) {
+            DailyStage.Stage.MONTHLY_CARD -> !settings.autoMonthlyCardEnabled
+            DailyStage.Stage.RESIN -> !settings.autoResinEnabled
+            DailyStage.Stage.DOMAIN -> !settings.autoDomainEnabled
+            DailyStage.Stage.COMMISSION -> !settings.autoCommissionEnabled
+            else -> false
+        }
+        if (!disabled) return
+        when (stage) {
+            DailyStage.Stage.MONTHLY_CARD -> dailyStateStore.markMonthlyCard()
+            DailyStage.Stage.RESIN -> dailyStateStore.markResin()
+            DailyStage.Stage.DOMAIN -> dailyStateStore.markDomain()
+            DailyStage.Stage.COMMISSION -> dailyStateStore.markCommission()
+            else -> {}
+        }
+        dailyStateStore.setStage(dailyStateStore.nextStage())
+        PocketLog.i(TAG, "每日流水线：模块开关关闭，跳过 " + stage.name + "，下一阶段 " + DailyStage.current.name)
+    }
+
     private fun advanceMonthlyCard() {
         dailyStateStore.markMonthlyCard()
         dailyStateStore.setStage(dailyStateStore.nextStage())
@@ -460,6 +495,8 @@ class TriggerForegroundService : Service() {
 
     private val dailyExitWatch = object : Runnable {
         override fun run() {
+            if (!settingsRepository.get().autoQuestEnabled) return
+            skipDisabledStageIfNeeded()
             if (dailyStateStore.today().stage == DailyStage.Stage.EXIT) {
                 DailyExit.finish()
                 dailyStateStore.setStage(DailyStage.Stage.DONE)

@@ -46,6 +46,18 @@ class DailyStateStore(private val prefs: SharedPreferences) {
         )
     }
 
+    /** 清空今日进度（用户重新开启总开关时调用）。 */
+    fun resetToday() {
+        prefs.edit()
+            .remove(KEY_DATE)
+            .remove(KEY_MONTHLY)
+            .remove(KEY_RESIN)
+            .remove(KEY_DOMAIN)
+            .remove(KEY_COMMISSION)
+            .remove(KEY_STAGE)
+            .apply()
+    }
+
     fun setStage(stage: DailyStage.Stage) {
         prefs.edit().putString(KEY_STAGE, stage.name).apply()
         DailyStage.current = stage
