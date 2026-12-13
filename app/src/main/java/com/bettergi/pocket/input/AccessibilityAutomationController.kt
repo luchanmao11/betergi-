@@ -14,6 +14,17 @@ class AccessibilityAutomationController(
     override fun execute(action: AutomationAction) {
         when (action) {
             is ClickAction -> executeClick(action)
+            is SwipeAction -> executeSwipe(action)
+        }
+    }
+
+    private fun executeSwipe(action: SwipeAction) {
+        if (!InputAccessibilityService.isConnected()) {
+            Log.w(TAG, "skip swipe, accessibility service is not connected")
+            return
+        }
+        mainHandler.post {
+            InputAccessibilityService.swipe(action.x1, action.y1, action.x2, action.y2, action.durationMs.toLong())
         }
     }
 

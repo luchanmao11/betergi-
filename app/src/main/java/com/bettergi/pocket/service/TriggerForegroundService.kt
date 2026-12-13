@@ -25,6 +25,7 @@ import com.bettergi.pocket.feature.daily.DailyExit
 import com.bettergi.pocket.feature.daily.DailyStage
 import com.bettergi.pocket.feature.daily.DailyStateStore
 import com.bettergi.pocket.feature.daily.MonthlyCardFeature
+import com.bettergi.pocket.feature.domain.AutoFightFeature
 import com.bettergi.pocket.feature.domain.DomainFeature
 import com.bettergi.pocket.feature.resin.AutoResinFeature
 import com.bettergi.pocket.genshin.GenshinLaunchMonitor
@@ -141,13 +142,9 @@ class TriggerForegroundService : Service() {
                 DomainFeature(
                     assets = recognitionAssets,
                     overlay = overlayController,
-                    navigateToDomain = {
-                        overlayController.log("副本路线未配置，跳过副本阶段")
-                        false
-                    },
-                    isNavigating = { ::pathingController.isInitialized && pathingController.isRouteRunning() },
                     onFinished = { advanceDomain() },
                 ),
+                AutoFightFeature(overlayController),
                 AutoQuestFeature(
                     assets = recognitionAssets,
                     overlay = overlayController,

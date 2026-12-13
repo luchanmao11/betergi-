@@ -8,6 +8,14 @@ data class ClickAction(
     val durationMs: Long = 50L,
 ) : AutomationAction
 
+data class SwipeAction(
+    val x1: Int,
+    val y1: Int,
+    val x2: Int,
+    val y2: Int,
+    val durationMs: Int = 300,
+) : AutomationAction
+
 interface AutomationController {
     fun execute(action: AutomationAction)
 }
