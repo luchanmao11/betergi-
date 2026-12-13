@@ -45,6 +45,16 @@
       "type": "TemplateMatch",
       "template": "domain_teleport_pin.png",
       "threshold": 0.8
+    },
+    "DomainTeleportReal": {
+      "type": "TemplateMatch",
+      "template": "domain_teleport_real.png",
+      "threshold": 0.8
+    },
+    "DomainBattleStart": {
+      "type": "TemplateMatch",
+      "template": "domain_battle_start.png",
+      "threshold": 0.8
     }
   }
 }

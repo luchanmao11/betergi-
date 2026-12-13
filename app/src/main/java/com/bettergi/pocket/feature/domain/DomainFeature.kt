@@ -6,6 +6,7 @@ import com.bettergi.pocket.input.ClickAction
 import com.bettergi.pocket.input.SwipeAction
 import com.bettergi.pocket.overlay.OverlayWindowController
 import com.bettergi.pocket.recognition.CaptureContent
+import com.bettergi.pocket.recognition.IntRect
 import com.bettergi.pocket.recognition.RecognitionAssets
 import com.bettergi.pocket.recognition.area.Region
 import com.bettergi.pocket.settings.TriggerSettings
@@ -14,11 +15,15 @@ import com.bettergi.pocket.trigger.TriggerFeature
 import com.bettergi.pocket.util.PocketLog
 
 /**
- * 自动副本（M3 进入/领奖 + M4 战斗联动）。
+ * 自动副本完整流程：
  *
- * 进本走「冒险之证 → 秘境 → 逆悬的冰河 → 传送」，全部用 OCR 点文字，
- * 不依赖固定坐标；到副本后点「单人挑战 → 开始挑战」，置起战斗闸门让
- * AutoFightFeature 输出；战斗结束检测「领取奖励」，之后走浓缩树脂/继续挑战/退出。
+ * 冒险之证 → 秘境页 → 第一行模板「逆悬的冰河」→ 点击
+ *  → 右侧定位图钉（传送引导）→ 点击
+ *  → 地图详情「传送」（真实传送）→ 点击 → 传送加载
+ *  → 副本门口交互气泡 → 单人挑战 → 开始挑战 → 等加载
+ *  → 「启动」→ 战斗（AutoFight）→ 领奖（浓缩树脂）→ 继续挑战 ×3 / 退出
+ *
+ * 任一模板缺失/超时都会打日志并跳过本阶段，不阻塞流水线。
  */
 class DomainFeature(
     private val assets: RecognitionAssets,
@@ -29,7 +34,10 @@ class DomainFeature(
 
     override val key: String = "Domain"
 
-    private enum class Phase { OPEN_BOOK, SHELF, LIST, DETAIL, TELEPORT, ENTER, CLAIM, DONE, SKIP }
+    private enum class Phase {
+        OPEN_BOOK, SHELF, LIST, PIN, TELEPORT_BTN, LOADING, GATE,
+        SOLO, CONFIRM, BATTLE_LOAD, START, CLAIM, DONE, SKIP,
+    }
 
     private var phase: Phase = Phase.OPEN_BOOK
     private var nextActAtMs = 0L
@@ -53,14 +61,14 @@ class DomainFeature(
             Phase.OPEN_BOOK -> openBook(content, actions, now)
             Phase.SHELF -> openDomainShelf(content, actions, now)
             Phase.LIST -> findDomainRow(content, actions, now)
-            Phase.DETAIL -> tapTeleport(content, actions, now)
-            Phase.TELEPORT -> {
-                // 等传送加载
-                nextActAtMs = now + TELEPORT_WAIT_MS
-                overlay.log("[副本] 传送中")
-                phase = Phase.ENTER
-            }
-            Phase.ENTER -> enterAndStart(content, actions, now)
+            Phase.PIN -> clickPin(content, actions, now)
+            Phase.TELEPORT_BTN -> clickRealTeleport(content, actions, now)
+            Phase.LOADING -> waitPhase(now, Phase.GATE, TELEPORT_LOAD_MS, "传送加载")
+            Phase.GATE -> clickGate(content, actions, now)
+            Phase.SOLO -> clickSolo(content, actions, now)
+            Phase.CONFIRM -> clickConfirm(content, actions, now)
+            Phase.BATTLE_LOAD -> waitPhase(now, Phase.START, BATTLE_LOAD_MS, "战斗加载")
+            Phase.START -> clickStartBattle(content, actions, now)
             Phase.CLAIM -> handleClaim(content, actions, now)
             Phase.DONE, Phase.SKIP -> Unit
         }
@@ -73,7 +81,6 @@ class DomainFeature(
             phase = Phase.SHELF
             return
         }
-        // 已经打开冒险之证（左侧能看到“秘境”导航）
         if (ScreenOcr.findExact(content, ScreenOcr.BOOK_NAV_ROI, "秘境") != null) {
             phase = Phase.SHELF
             return
@@ -95,13 +102,12 @@ class DomainFeature(
     }
 
     private fun findDomainRow(content: CaptureContent, actions: ActionEmitter, now: Long) {
-        // 秘境列表里「逆悬的冰河」固定是第一个：先按第一行模板点，命中率最高。
         val firstRow = find(content, "FirstDomainRow")
         if (firstRow != null) {
             tapRegion(firstRow, actions)
             overlay.log("[副本] 模板命中第一行：$DOMAIN_NAME")
             nextActAtMs = now + UI_WAIT_MS
-            phase = Phase.DETAIL
+            phase = Phase.PIN
             return
         }
         val row = ScreenOcr.findText(content, ScreenOcr.BOOK_LIST_ROI, DOMAIN_NAME, "冰河", "逆悬")
@@ -110,14 +116,13 @@ class DomainFeature(
         }
         if (row != null) {
             tapRegion(row, actions)
-            overlay.log("[副本] 选中 $DOMAIN_NAME")
+            overlay.log("[副本] OCR 选中 $DOMAIN_NAME")
             nextActAtMs = now + UI_WAIT_MS
-            phase = Phase.DETAIL
+            phase = Phase.PIN
             return
         }
         if (tries < MAX_SCROLL) {
             tries++
-            // 向上滑，把列表滚回顶部（逆悬的冰河在秘境列表第一位）
             val x = (screenWidth * 0.5f).toInt()
             actions.emit(
                 SwipeAction(
@@ -132,50 +137,91 @@ class DomainFeature(
         skipStage("秘境列表里找不到 $DOMAIN_NAME")
     }
 
-    private fun tapTeleport(content: CaptureContent, actions: ActionEmitter, now: Long) {
-        // 副本右侧的定位图钉就是「传送」按钮；每行都有，取最上面的（第一行）那个。
+    /** 第一行右侧定位图钉 = 传送引导按钮。 */
+    private fun clickPin(content: CaptureContent, actions: ActionEmitter, now: Long) {
         val pins = findMulti(content, "DomainTeleportPin")
-        if (pins.isNotEmpty()) {
-            val top = pins.minByOrNull { it.y }
-            if (top != null) {
-                tapRegion(top, actions)
-                overlay.log("[副本] 点击传送（图钉）")
-                nextActAtMs = now + UI_WAIT_MS
-                phase = Phase.TELEPORT
-                return
-            }
-        }
-        val teleport = ScreenOcr.findText(content, ScreenOcr.RIGHT_HALF_ROI, "传送")
-            ?: ScreenOcr.findText(content, FULL_ROI, "传送")
-        if (teleport != null) {
-            tapRegion(teleport, actions)
-            overlay.log("[副本] 点击传送")
+        val top = pins.minByOrNull { it.y }
+        if (top != null) {
+            tapRegion(top, actions)
+            overlay.log("[副本] 点击传送引导")
             nextActAtMs = now + UI_WAIT_MS
-            phase = Phase.TELEPORT
+            phase = Phase.TELEPORT_BTN
             return
         }
-        bumpOrSkip(now, "找不到传送按钮")
+        bumpOrSkip(now, "找不到传送引导图钉")
     }
 
-    private fun enterAndStart(content: CaptureContent, actions: ActionEmitter, now: Long) {
+    /** 地图详情页底部的真实「传送」按钮。 */
+    private fun clickRealTeleport(content: CaptureContent, actions: ActionEmitter, now: Long) {
+        if (tapIfFound(content, "DomainTeleportReal", actions)) {
+            overlay.log("[副本] 点击真实传送")
+            nextActAtMs = now + UI_WAIT_MS
+            phase = Phase.LOADING
+            return
+        }
+        val ocr = ScreenOcr.findText(content, FULL_ROI, "传送")
+        if (ocr != null) {
+            tapRegion(ocr, actions)
+            overlay.log("[副本] 点击真实传送（OCR）")
+            nextActAtMs = now + UI_WAIT_MS
+            phase = Phase.LOADING
+            return
+        }
+        bumpOrSkip(now, "找不到真实传送按钮")
+    }
+
+    /** 副本门口的交互气泡（「逆悬的冰河」）。 */
+    private fun clickGate(content: CaptureContent, actions: ActionEmitter, now: Long) {
+        if (find(content, "DomainEnter") != null) {
+            phase = Phase.SOLO
+            return
+        }
+        val gate = ScreenOcr.findText(content, FULL_ROI, "逆悬", "冰河")
+        if (gate != null) {
+            tapRegion(gate, actions)
+            overlay.log("[副本] 点击副本入口")
+            nextActAtMs = now + UI_WAIT_MS
+            phase = Phase.SOLO
+            return
+        }
+        bumpOrSkip(now, "找不到副本入口")
+    }
+
+    private fun clickSolo(content: CaptureContent, actions: ActionEmitter, now: Long) {
         if (tapIfFound(content, "DomainEnter", actions)) {
             overlay.log("[副本] 点击单人挑战")
             nextActAtMs = now + UI_WAIT_MS
+            phase = Phase.CONFIRM
             return
         }
+        bumpOrSkip(now, "找不到单人挑战")
+    }
+
+    private fun clickConfirm(content: CaptureContent, actions: ActionEmitter, now: Long) {
         if (tapIfFound(content, "DomainConfirm", actions)) {
             overlay.log("[副本] 点击开始挑战")
+            nextActAtMs = now + UI_WAIT_MS
+            phase = Phase.BATTLE_LOAD
+            return
+        }
+        bumpOrSkip(now, "找不到开始挑战")
+    }
+
+    private fun clickStartBattle(content: CaptureContent, actions: ActionEmitter, now: Long) {
+        if (tapIfFound(content, "DomainBattleStart", actions)) {
+            overlay.log("[副本] 点击启动")
             DomainCombatGate.inBattle = true
             nextActAtMs = now + UI_WAIT_MS
             phase = Phase.CLAIM
             return
         }
-        if (tapIfFound(content, "ClaimPrompt", actions)) {
-            DomainCombatGate.inBattle = false
-            overlay.log("[副本] 领取奖励")
-            nextActAtMs = now + UI_WAIT_MS
-            phase = Phase.CLAIM
-        }
+        bumpOrSkip(now, "找不到启动按钮")
+    }
+
+    private fun waitPhase(now: Long, next: Phase, delay: Long, label: String) {
+        overlay.log("[副本] 等待$label")
+        nextActAtMs = now + delay
+        phase = next
     }
 
     private fun handleClaim(content: CaptureContent, actions: ActionEmitter, now: Long) {
@@ -273,11 +319,12 @@ class DomainFeature(
         private const val TAG = "BetterGI.Domain"
         private const val DOMAIN_NAME = "逆悬的冰河"
         private const val UI_WAIT_MS = 1200L
-        private const val TELEPORT_WAIT_MS = 6000L
+        private const val TELEPORT_LOAD_MS = 6000L
+        private const val BATTLE_LOAD_MS = 5000L
         private const val RETRY_WAIT_MS = 1500L
         private const val SCROLL_WAIT_MS = 900L
         private const val MAX_TRIES = 6
         private const val MAX_SCROLL = 4
-        private val FULL_ROI = com.bettergi.pocket.recognition.IntRect(0, 0, 1920, 1080)
+        private val FULL_ROI = IntRect(0, 0, 1920, 1080)
     }
 }
