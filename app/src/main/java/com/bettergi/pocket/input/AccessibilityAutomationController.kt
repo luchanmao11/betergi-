@@ -15,6 +15,18 @@ class AccessibilityAutomationController(
         when (action) {
             is ClickAction -> executeClick(action)
             is SwipeAction -> executeSwipe(action)
+            is HoldAction -> executeHold(action)
+        }
+    }
+
+    private fun executeHold(action: HoldAction) {
+        if (!InputAccessibilityService.isConnected()) {
+            Log.w(TAG, "skip hold, accessibility service is not connected")
+            return
+        }
+        mainHandler.post {
+            InputAccessibilityService.padHold(action.x, action.y)
+            mainHandler.postDelayed({ InputAccessibilityService.padRelease() }, action.durationMs)
         }
     }
 

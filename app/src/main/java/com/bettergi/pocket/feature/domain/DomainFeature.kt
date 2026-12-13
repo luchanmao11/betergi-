@@ -3,6 +3,7 @@ package com.bettergi.pocket.feature.domain
 import com.bettergi.pocket.feature.daily.DailyStage
 import com.bettergi.pocket.input.ActionEmitter
 import com.bettergi.pocket.input.ClickAction
+import com.bettergi.pocket.input.HoldAction
 import com.bettergi.pocket.input.SwipeAction
 import com.bettergi.pocket.overlay.OverlayWindowController
 import com.bettergi.pocket.recognition.CaptureContent
@@ -35,8 +36,8 @@ class DomainFeature(
     override val key: String = "Domain"
 
     private enum class Phase {
-        OPEN_BOOK, SHELF, LIST, PIN, TELEPORT_BTN, LOADING, GATE,
-        SOLO, CONFIRM, BATTLE_LOAD, START, CLAIM, DONE, SKIP,
+        OPEN_BOOK, SHELF, LIST, PIN, TELEPORT_BTN, LOADING, WALK_GATE, GATE,
+        SOLO, CONFIRM, WALK_BATTLE, BATTLE_LOAD, START, CLAIM, DONE, SKIP,
     }
 
     private var phase: Phase = Phase.OPEN_BOOK
@@ -63,10 +64,12 @@ class DomainFeature(
             Phase.LIST -> findDomainRow(content, actions, now)
             Phase.PIN -> clickPin(content, actions, now)
             Phase.TELEPORT_BTN -> clickRealTeleport(content, actions, now)
-            Phase.LOADING -> waitPhase(now, Phase.GATE, TELEPORT_LOAD_MS, "传送加载")
+            Phase.LOADING -> waitPhase(now, Phase.WALK_GATE, TELEPORT_LOAD_MS, "传送加载")
+            Phase.WALK_GATE -> walkForward(actions, now, Phase.GATE, "传送后向前走几步")
             Phase.GATE -> clickGate(content, actions, now)
             Phase.SOLO -> clickSolo(content, actions, now)
             Phase.CONFIRM -> clickConfirm(content, actions, now)
+            Phase.WALK_BATTLE -> walkForward(actions, now, Phase.BATTLE_LOAD, "进本后向前走几步")
             Phase.BATTLE_LOAD -> waitPhase(now, Phase.START, BATTLE_LOAD_MS, "战斗加载")
             Phase.START -> clickStartBattle(content, actions, now)
             Phase.CLAIM -> handleClaim(content, actions, now)
@@ -201,7 +204,7 @@ class DomainFeature(
         if (tapIfFound(content, "DomainConfirm", actions)) {
             overlay.log("[副本] 点击开始挑战")
             nextActAtMs = now + UI_WAIT_MS
-            phase = Phase.BATTLE_LOAD
+            phase = Phase.WALK_BATTLE
             return
         }
         bumpOrSkip(now, "找不到开始挑战")
@@ -216,6 +219,22 @@ class DomainFeature(
             return
         }
         bumpOrSkip(now, "找不到启动按钮")
+    }
+
+    /** 按住摇杆向前走一小段，再进入下一阶段。 */
+    private fun walkForward(actions: ActionEmitter, now: Long, next: Phase, label: String) {
+        overlay.log("[副本] $label")
+        if (screenWidth > 0 && screenHeight > 0) {
+            actions.emit(
+                HoldAction(
+                    x = (screenWidth * JOYSTICK_X).toInt(),
+                    y = (screenHeight * JOYSTICK_Y).toInt(),
+                    durationMs = WALK_MS,
+                ),
+            )
+        }
+        nextActAtMs = now + WALK_WAIT_MS
+        phase = next
     }
 
     private fun waitPhase(now: Long, next: Phase, delay: Long, label: String) {
@@ -324,6 +343,10 @@ class DomainFeature(
         private const val RETRY_WAIT_MS = 1500L
         private const val SCROLL_WAIT_MS = 900L
         private const val MAX_TRIES = 6
+        private const val JOYSTICK_X = 0.10f
+        private const val JOYSTICK_Y = 0.76f
+        private const val WALK_MS = 650L
+        private const val WALK_WAIT_MS = 1600L
         private const val MAX_SCROLL = 4
         private val FULL_ROI = IntRect(0, 0, 1920, 1080)
     }
