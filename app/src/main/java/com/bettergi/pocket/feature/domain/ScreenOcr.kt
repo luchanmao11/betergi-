@@ -44,9 +44,19 @@ object ScreenOcr {
 
     fun findText(content: CaptureContent, roi: IntRect, vararg keywords: String): Region? =
         lines(content, roi).firstOrNull { region ->
-            keywords.any { keyword -> region.text.contains(keyword) }
+            val text = normalize(region.text)
+            keywords.any { keyword -> text.contains(normalize(keyword)) }
         }
 
-    fun findExact(content: CaptureContent, roi: IntRect, text: String): Region? =
-        lines(content, roi).firstOrNull { it.text.trim() == text }
+    fun findExact(content: CaptureContent, roi: IntRect, text: String): Region? {
+        val target = normalize(text)
+        return lines(content, roi).firstOrNull { normalize(it.text) == target }
+    }
+
+    /** OCR 结果里文字常被识别成带空格的「逆 悬 的 冰 河」，比较前先去掉空白。 */
+    private fun normalize(text: String): String = text.replace(Regex("\\s+"), "")
+
+    /** 调试用：把某个区域的 OCR 结果拼成一行，便于写日志。 */
+    fun dumpLines(content: CaptureContent, roi: IntRect): String =
+        lines(content, roi).joinToString(" | ") { it.text }.take(400)
 }

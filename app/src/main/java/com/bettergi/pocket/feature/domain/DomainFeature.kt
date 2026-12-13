@@ -11,6 +11,7 @@ import com.bettergi.pocket.recognition.area.Region
 import com.bettergi.pocket.settings.TriggerSettings
 import com.bettergi.pocket.trigger.FeatureTick
 import com.bettergi.pocket.trigger.TriggerFeature
+import com.bettergi.pocket.util.PocketLog
 
 /**
  * 自动副本（M3 进入/领奖 + M4 战斗联动）。
@@ -95,6 +96,9 @@ class DomainFeature(
 
     private fun findDomainRow(content: CaptureContent, actions: ActionEmitter, now: Long) {
         val row = ScreenOcr.findText(content, ScreenOcr.BOOK_LIST_ROI, DOMAIN_NAME, "冰河", "逆悬")
+        if (row == null && tries == 0) {
+            PocketLog.i(TAG, "秘境列表 OCR：" + ScreenOcr.dumpLines(content, ScreenOcr.BOOK_LIST_ROI))
+        }
         if (row != null) {
             tapRegion(row, actions)
             overlay.log("[副本] 选中 $DOMAIN_NAME")
@@ -245,6 +249,7 @@ class DomainFeature(
 
     companion object {
         const val TASK_NAME = "Domain"
+        private const val TAG = "BetterGI.Domain"
         private const val DOMAIN_NAME = "逆悬的冰河"
         private const val UI_WAIT_MS = 1200L
         private const val TELEPORT_WAIT_MS = 6000L

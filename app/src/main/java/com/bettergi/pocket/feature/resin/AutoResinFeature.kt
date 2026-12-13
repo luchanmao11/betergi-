@@ -50,6 +50,7 @@ class AutoResinFeature(
     private var mapOpenedAt = 0L
     private var screenWidth = 0
     private var screenHeight = 0
+    private var craftPromptClicks = 0
 
     override fun isEnabled(settings: TriggerSettings): Boolean {
         val enabled = settings.screenShareEnabled && settings.autoQuestEnabled && settings.autoResinEnabled &&
@@ -63,6 +64,7 @@ class AutoResinFeature(
             loggedState = false
             preChecked = false
             mapOpenedAt = 0L
+            craftPromptClicks = 0
             return false
         }
         return true
@@ -213,11 +215,16 @@ class AutoResinFeature(
         }
 
         // 站在合成台旁：优先用 OCR 找「合成」气泡（模板受背景影响容易失配）
-        val prompt = ScreenOcr.findText(content, ScreenOcr.CRAFT_PROMPT_ROI, "合成")
+        val prompt = if (craftPromptClicks < MAX_CRAFT_PROMPT_CLICKS) {
+            ScreenOcr.findText(content, ScreenOcr.CRAFT_PROMPT_ROI, "合成")
+        } else {
+            null
+        }
         if (prompt != null) {
             val (px, py) = prompt.centerOnNativeCapture()
             actions.emit(ClickAction(px, py))
-            overlay.log("[树脂] 打开合成台（OCR）")
+            craftPromptClicks++
+            overlay.log("[树脂] 打开合成台（OCR，第 $craftPromptClicks 次）")
             recipeSelected = false
             loggedState = false
             return true
@@ -265,6 +272,7 @@ class AutoResinFeature(
         const val TASK_NAME = "Resin"
         const val COOLDOWN_MS = 1200L
         private const val MAP_WAIT_MS = 2200L
+        private const val MAX_CRAFT_PROMPT_CLICKS = 2
         private const val RETRY_MS = 1500L
         private const val MAX_NAV_ATTEMPTS = 3
         private const val NAV_RETRY_MS = 8000L
