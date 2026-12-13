@@ -71,6 +71,7 @@ class TriggerForegroundService : Service() {
     private lateinit var pathingWindow: PathingWindow
     private val debugRecoveryRequested = java.util.concurrent.atomic.AtomicBoolean(false)
     private var autoQuestWasEnabled = false
+    private var lastObservedSettings: TriggerSettings? = null
 
     @Volatile
     private var requestingCapturePermission = false
@@ -88,6 +89,7 @@ class TriggerForegroundService : Service() {
             }
         }
         autoQuestWasEnabled = settings.autoQuestEnabled
+        handleModuleToggle(settings)
         if (settings.screenShareEnabled) {
             if (!captureController.isRunning()) {
                 requestCapturePermission()
@@ -446,6 +448,29 @@ class TriggerForegroundService : Service() {
     }
 
     /** 某个模块开关关掉时，跳过对应阶段，避免流水线卡住。 */
+    /** 单独打开某个模块开关时，让它立即从该阶段开始跑一遍。 */
+    private fun handleModuleToggle(settings: TriggerSettings) {
+        val previous = lastObservedSettings ?: run { lastObservedSettings = settings; return }
+        if (settings.autoQuestEnabled && settings.screenShareEnabled) {
+            val toggles = listOf(
+                Triple(DailyStage.Stage.MONTHLY_CARD, "月卡", previous.autoMonthlyCardEnabled to settings.autoMonthlyCardEnabled),
+                Triple(DailyStage.Stage.RESIN, "树脂", previous.autoResinEnabled to settings.autoResinEnabled),
+                Triple(DailyStage.Stage.DOMAIN, "副本", previous.autoDomainEnabled to settings.autoDomainEnabled),
+                Triple(DailyStage.Stage.COMMISSION, "委托", previous.autoCommissionEnabled to settings.autoCommissionEnabled),
+            )
+            for ((stage, label, change) in toggles) {
+                val (before, after) = change
+                if (!before && after) {
+                    dailyStateStore.resetModule(stage)
+                    dailyStateStore.setStage(stage)
+                    overlayController.log("[模块] 已开启「$label」，立即执行（阶段 ${stage.name}）")
+                    PocketLog.i(TAG, "模块开关：立即执行 $label")
+                }
+            }
+        }
+        lastObservedSettings = settings
+    }
+
     private fun skipDisabledStageIfNeeded() {
         val settings = settingsRepository.get()
         if (!settings.autoQuestEnabled) return

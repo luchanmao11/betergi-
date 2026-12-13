@@ -58,6 +58,19 @@ class DailyStateStore(private val prefs: SharedPreferences) {
             .apply()
     }
 
+    /** 只清掉某个阶段的完成状态（单独测试某个模块时用）。 */
+    fun resetModule(stage: DailyStage.Stage) {
+        prefs.edit().apply {
+            when (stage) {
+                DailyStage.Stage.MONTHLY_CARD -> putBoolean(KEY_MONTHLY, false)
+                DailyStage.Stage.RESIN -> putBoolean(KEY_RESIN, false)
+                DailyStage.Stage.DOMAIN -> putBoolean(KEY_DOMAIN, false)
+                DailyStage.Stage.COMMISSION -> putBoolean(KEY_COMMISSION, false)
+                else -> Unit
+            }
+        }.apply()
+    }
+
     fun setStage(stage: DailyStage.Stage) {
         prefs.edit().putString(KEY_STAGE, stage.name).apply()
         DailyStage.current = stage
