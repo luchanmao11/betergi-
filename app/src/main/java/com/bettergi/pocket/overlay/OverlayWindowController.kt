@@ -126,6 +126,17 @@ class OverlayWindowController(
     private var rowAutoPick: View? = null
     private var switchAutoQuest: SwitchCompat? = null
     private var rowAutoQuest: View? = null
+    private var switchAutoMonthly: SwitchCompat? = null
+    private var rowAutoMonthly: View? = null
+    private var switchAutoResin: SwitchCompat? = null
+    private var rowAutoResin: View? = null
+    private var switchAutoDomain: SwitchCompat? = null
+    private var rowAutoDomain: View? = null
+    private var switchAutoFight: SwitchCompat? = null
+    private var rowAutoFight: View? = null
+    private var switchAutoCommission: SwitchCompat? = null
+    private var rowAutoCommission: View? = null
+
     private var rowLaunch: View? = null
     private var pathingRow: View? = null
     private var pathingStatus: TextView? = null
@@ -186,6 +197,18 @@ class OverlayWindowController(
             quickSkipChip?.isSelected = settings.quickSkipDialogueEnabled
             switchAutoPick?.isChecked = settings.autoPickEnabled
             switchAutoQuest?.isChecked = settings.autoQuestEnabled
+            switchAutoMonthly?.isChecked = settings.autoMonthlyCardEnabled
+            switchAutoResin?.isChecked = settings.autoResinEnabled
+            switchAutoDomain?.isChecked = settings.autoDomainEnabled
+            switchAutoFight?.isChecked = settings.autoFightEnabled
+            switchAutoCommission?.isChecked = settings.autoCommissionEnabled
+
+            // 自动化运行时收起日志窗，避免遮住游戏界面污染识别（截图会包含悬浮窗）。
+            if (settings.autoQuestEnabled && logWindowVisible) {
+                logExpanded = false
+                setLogWindowVisible(false, persist = false)
+            }
+
             autoLaunchChip?.isSelected = settings.autoLaunchGenshinEnabled
             applyFeatureEnabled(settings)
             refreshLaunchHint()
@@ -226,6 +249,16 @@ class OverlayWindowController(
         }
         switchAutoQuest = root.findViewById(R.id.overlay_switch_auto_quest)
         rowAutoQuest = root.findViewById(R.id.overlay_row_auto_quest)
+        switchAutoMonthly = root.findViewById(R.id.overlay_switch_auto_monthly)
+        rowAutoMonthly = root.findViewById(R.id.overlay_row_auto_monthly)
+        switchAutoResin = root.findViewById(R.id.overlay_switch_auto_resin)
+        rowAutoResin = root.findViewById(R.id.overlay_row_auto_resin)
+        switchAutoDomain = root.findViewById(R.id.overlay_switch_auto_domain)
+        rowAutoDomain = root.findViewById(R.id.overlay_row_auto_domain)
+        switchAutoFight = root.findViewById(R.id.overlay_switch_auto_fight)
+        rowAutoFight = root.findViewById(R.id.overlay_row_auto_fight)
+        switchAutoCommission = root.findViewById(R.id.overlay_switch_auto_commission)
+        rowAutoCommission = root.findViewById(R.id.overlay_row_auto_commission)
         rowLaunch = root.findViewById(R.id.overlay_row_launch)
         pathingRow = root.findViewById(R.id.overlay_row_pathing)
         pathingStatus = root.findViewById<TextView>(R.id.overlay_pathing_status).apply { text = pathingSummary }
@@ -305,6 +338,17 @@ class OverlayWindowController(
             }
         }
         rowAutoQuest?.setOnClickListener { if (!settingsRepository.get().screenShareEnabled) hintNeedShare() else switchAutoQuest?.toggle() }
+        bindModuleSwitch(switchAutoMonthly, rowAutoMonthly, "月卡阶段",
+            { settingsRepository.get().autoMonthlyCardEnabled }, { settingsRepository.setAutoMonthlyCardEnabled(it) })
+        bindModuleSwitch(switchAutoResin, rowAutoResin, "树脂阶段",
+            { settingsRepository.get().autoResinEnabled }, { settingsRepository.setAutoResinEnabled(it) })
+        bindModuleSwitch(switchAutoDomain, rowAutoDomain, "副本阶段",
+            { settingsRepository.get().autoDomainEnabled }, { settingsRepository.setAutoDomainEnabled(it) })
+        bindModuleSwitch(switchAutoFight, rowAutoFight, "自动战斗",
+            { settingsRepository.get().autoFightEnabled }, { settingsRepository.setAutoFightEnabled(it) })
+        bindModuleSwitch(switchAutoCommission, rowAutoCommission, "委托阶段",
+            { settingsRepository.get().autoCommissionEnabled }, { settingsRepository.setAutoCommissionEnabled(it) })
+
         OverlayUi.leadingIcon(quickSkipChip!!, R.drawable.ic_ui_fast_forward, size = 14)
         OverlayUi.leadingIcon(autoLaunchChip!!, R.drawable.ic_ui_autorenew, size = 14)
         TooltipCompat.setTooltipText(quickSkipChip!!, "快速跳过：对话中点击屏幕下方继续")
@@ -472,6 +516,16 @@ class OverlayWindowController(
         rowAutoPick = null
         switchAutoQuest = null
         rowAutoQuest = null
+        switchAutoMonthly = null
+        rowAutoMonthly = null
+        switchAutoResin = null
+        rowAutoResin = null
+        switchAutoDomain = null
+        rowAutoDomain = null
+        switchAutoFight = null
+        rowAutoFight = null
+        switchAutoCommission = null
+        rowAutoCommission = null
         rowLaunch = null
         pathingRow = null
         pathingStatus = null
@@ -628,12 +682,51 @@ class OverlayWindowController(
         panel.pivotY = 0f
     }
 
+    private fun bindModuleSwitch(
+        moduleSwitch: SwitchCompat?,
+        moduleRow: View?,
+        description: String,
+        getValue: () -> Boolean,
+        setValue: (Boolean) -> Unit,
+    ) {
+        moduleSwitch?.contentDescription = description
+        moduleSwitch?.setOnCheckedChangeListener { _, checked ->
+            if (updatingUi) return@setOnCheckedChangeListener
+            if (!settingsRepository.get().screenShareEnabled) {
+                hintNeedShare()
+                updatingUi = true
+                moduleSwitch.isChecked = getValue()
+                updatingUi = false
+            } else {
+                setValue(checked)
+            }
+        }
+        moduleRow?.setOnClickListener {
+            if (!settingsRepository.get().screenShareEnabled) hintNeedShare() else moduleSwitch?.toggle()
+        }
+    }
+
     private fun applyFeatureEnabled(settings: TriggerSettings) {
         val shareOn = settings.screenShareEnabled
         switchAutoSkip?.alpha = if (shareOn) 1f else .38f
         switchAutoQuest?.isEnabled = shareOn
         switchAutoQuest?.alpha = if (shareOn) 1f else .38f
         rowAutoQuest?.alpha = if (shareOn) 1f else .45f
+        switchAutoMonthly?.isEnabled = shareOn
+        switchAutoMonthly?.alpha = if (shareOn) 1f else .38f
+        rowAutoMonthly?.alpha = if (shareOn) 1f else .45f
+        switchAutoResin?.isEnabled = shareOn
+        switchAutoResin?.alpha = if (shareOn) 1f else .38f
+        rowAutoResin?.alpha = if (shareOn) 1f else .45f
+        switchAutoDomain?.isEnabled = shareOn
+        switchAutoDomain?.alpha = if (shareOn) 1f else .38f
+        rowAutoDomain?.alpha = if (shareOn) 1f else .45f
+        switchAutoFight?.isEnabled = shareOn
+        switchAutoFight?.alpha = if (shareOn) 1f else .38f
+        rowAutoFight?.alpha = if (shareOn) 1f else .45f
+        switchAutoCommission?.isEnabled = shareOn
+        switchAutoCommission?.alpha = if (shareOn) 1f else .38f
+        rowAutoCommission?.alpha = if (shareOn) 1f else .45f
         switchAutoPick?.isEnabled = shareOn
         rowAutoPick?.alpha = if (shareOn) 1f else .45f
         quickSkipChip?.apply { alpha = if (shareOn) 1f else .38f
