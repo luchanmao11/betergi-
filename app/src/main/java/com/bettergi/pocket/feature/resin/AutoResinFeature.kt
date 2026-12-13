@@ -47,7 +47,7 @@ class AutoResinFeature(
     private var lastNavAtMs = 0L
 
     override fun isEnabled(settings: TriggerSettings): Boolean {
-        val enabled = settings.screenShareEnabled && settings.autoQuestEnabled &&
+        val enabled = settings.screenShareEnabled && settings.autoQuestEnabled && settings.autoResinEnabled &&
             DailyStage.current == DailyStage.Stage.RESIN
         if (!enabled) {
             navigationStarted = false
@@ -112,12 +112,14 @@ class AutoResinFeature(
 
         // 合成界面：读数量 → 决定继续合成或关闭
         if (found(content, "CraftButton")) {
-            val state = OcrResinScanner(content).scan()
+            val scanner = OcrResinScanner(content)
+            val state = scanner.scan()
             if (state == null) {
                 if (!loggedState) {
                     loggedState = true
-                    overlay.log("[树脂] 读不到树脂数量，暂停本轮")
+                    overlay.log("[树脂] 读不到树脂数量：${scanner.lastRawText}")
                 }
+                nextActAtMs = System.currentTimeMillis() + RETRY_MS
                 return false
             }
             if (!loggedState) {
@@ -172,6 +174,7 @@ class AutoResinFeature(
     companion object {
         const val TASK_NAME = "Resin"
         const val COOLDOWN_MS = 1200L
+        private const val RETRY_MS = 1500L
         private const val MAX_NAV_ATTEMPTS = 3
         private const val NAV_RETRY_MS = 8000L
     }
