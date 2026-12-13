@@ -328,7 +328,7 @@ class OverlayWindowController(
             settingsRepository.setAutoPickEnabled(checked); BaiduAnalytics.event("auto_pick_toggle", checked.toString())
             if (checked) InputAccessibilityService.ensureEnabled(themedContext, "请开启无障碍权限，才能模拟点击拾取")
         } }
-        switchAutoQuest?.contentDescription = "合成委托"
+        switchAutoQuest?.contentDescription = "合成"
         switchAutoQuest?.setOnCheckedChangeListener { _, checked ->
             if (!updatingUi) {
                 if (!settingsRepository.get().screenShareEnabled) { hintNeedShare(); updatingUi = true

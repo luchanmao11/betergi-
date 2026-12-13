@@ -46,6 +46,10 @@ class AutoResinFeature(
     private var arrived = false
     private var navAttempts = 0
     private var lastNavAtMs = 0L
+    private var preChecked = false
+    private var mapOpenedAt = 0L
+    private var screenWidth = 0
+    private var screenHeight = 0
 
     override fun isEnabled(settings: TriggerSettings): Boolean {
         val enabled = settings.screenShareEnabled && settings.autoQuestEnabled && settings.autoResinEnabled &&
@@ -57,6 +61,8 @@ class AutoResinFeature(
             craftsThisRun = 0
             recipeSelected = false
             loggedState = false
+            preChecked = false
+            mapOpenedAt = 0L
             return false
         }
         return true
@@ -65,8 +71,16 @@ class AutoResinFeature(
     override fun onTick(tick: FeatureTick, settings: TriggerSettings, actions: ActionEmitter) {
         val content = tick.content ?: return
         if (DialogueGate.autoQuestOwnsDialogue) return
+        screenWidth = tick.screenWidth
+        screenHeight = tick.screenHeight
         val now = System.currentTimeMillis()
         if (now < nextActAtMs) return
+
+        // 合成前置检查：开地图看原粹数量，不够 60 直接跳过本阶段。
+        if (!preChecked) {
+            performPreCheck(content, actions, now)
+            return
+        }
 
         // 正在寻路：等它结束；结束后认为已到合成台附近。
         if (isNavigating()) {
@@ -104,6 +118,53 @@ class AutoResinFeature(
         if (step(content, actions)) nextActAtMs = now + COOLDOWN_MS
     }
 
+    /** 开地图读原粹树脂；不足 60 直接跳过合成阶段，够了就关地图去合成台。 */
+    private fun performPreCheck(content: CaptureContent, actions: ActionEmitter, now: Long) {
+        val inCraftUi = ScreenOcr.findText(content, ScreenOcr.CRAFT_UI_ROI, "合成次数", "按角色筛选") != null
+        if (inCraftUi) {
+            preChecked = true
+            arrived = true
+            loggedState = false
+            return
+        }
+        if (mapOpenedAt == 0L) {
+            if (screenWidth <= 0 || screenHeight <= 0) return
+            val x = (screenWidth * 0.10f).toInt()
+            val y = (screenHeight * 0.12f).toInt()
+            actions.emit(ClickAction(x, y))
+            mapOpenedAt = now
+            overlay.log("[树脂] 打开地图检查树脂")
+            nextActAtMs = now + MAP_WAIT_MS
+            return
+        }
+        if (now - mapOpenedAt < MAP_WAIT_MS) return
+
+        val text = ScreenOcr.lines(content, ScreenOcr.MAP_TOP_ROI).joinToString(" ") { it.text }
+        val original = Regex("(\\d+)\\s*/\\s*200").find(text)?.groupValues?.get(1)?.toIntOrNull()
+        closeMap(content, actions)
+        preChecked = true
+        mapOpenedAt = 0L
+        if (original != null && original < ResinPolicy.RESIN_PER_CONDENSED) {
+            overlay.log("[树脂] 地图读到原粹=$original，不足 60，跳过合成阶段")
+            onFinished()
+            return
+        }
+        if (original != null) {
+            overlay.log("[树脂] 地图读到原粹=$original，满足条件，前往合成台")
+        } else {
+            overlay.log("[树脂] 地图未读到原粹数量，继续按原流程检查")
+        }
+        nextActAtMs = now + COOLDOWN_MS
+    }
+
+    private fun closeMap(content: CaptureContent, actions: ActionEmitter) {
+        if (tapIfFoundTask(content, "AutoQuest", "MapClose", actions)) return
+        // 没有关闭模板时按返回键区域点一下右上角
+        if (screenWidth > 0 && screenHeight > 0) {
+            actions.emit(ClickAction((screenWidth * 0.96f).toInt(), (screenHeight * 0.06f).toInt()))
+        }
+    }
+
     private fun step(content: CaptureContent, actions: ActionEmitter): Boolean {
         // 合成结果确认框
         if (tapIfFound(content, "ConfirmButton", actions)) {
@@ -113,7 +174,9 @@ class AutoResinFeature(
         }
 
         // 合成界面：读数量 → 决定继续合成或关闭
-        if (found(content, "CraftButton")) {
+        if (found(content, "CraftButton") ||
+            ScreenOcr.findText(content, ScreenOcr.CRAFT_UI_ROI, "合成次数", "按角色筛选") != null
+        ) {
             val scanner = OcrResinScanner(content)
             val state = scanner.scan()
             if (state == null) {
@@ -175,6 +238,22 @@ class AutoResinFeature(
         return true
     }
 
+    private fun tapIfFoundTask(
+        content: CaptureContent,
+        task: String,
+        name: String,
+        actions: ActionEmitter,
+    ): Boolean {
+        val region = try {
+            content.find(assets.get(task, name, content.captureRectArea)).takeIf { it.isExist() }
+        } catch (_: Exception) {
+            null
+        } ?: return false
+        val (x, y) = region.centerOnNativeCapture()
+        actions.emit(ClickAction(x, y))
+        return true
+    }
+
     private fun find(content: CaptureContent, name: String): Region? =
         runCatching {
             content.find(assets.get(TASK_NAME, name, content.captureRectArea)).takeIf { it.isExist() }
@@ -185,6 +264,7 @@ class AutoResinFeature(
     companion object {
         const val TASK_NAME = "Resin"
         const val COOLDOWN_MS = 1200L
+        private const val MAP_WAIT_MS = 2200L
         private const val RETRY_MS = 1500L
         private const val MAX_NAV_ATTEMPTS = 3
         private const val NAV_RETRY_MS = 8000L

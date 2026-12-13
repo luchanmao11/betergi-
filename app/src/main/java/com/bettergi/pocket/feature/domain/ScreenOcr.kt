@@ -22,6 +22,12 @@ object ScreenOcr {
     /** 合成台旁的「合成」交互气泡区域（右中偏下）。 */
     val CRAFT_PROMPT_ROI = IntRect(x = 900, y = 280, width = 1000, height = 520)
 
+    /** 地图界面顶部树脂/货币栏。 */
+    val MAP_TOP_ROI = IntRect(x = 1000, y = 0, width = 900, height = 150)
+
+    /** 合成界面内部（左下筛选栏/底部合成信息）。 */
+    val CRAFT_UI_ROI = IntRect(x = 500, y = 600, width = 1400, height = 460)
+
     /** 屏幕右半部分（详情页/传送按钮）。 */
     val RIGHT_HALF_ROI = IntRect(x = 900, y = 100, width = 1000, height = 860)
 
