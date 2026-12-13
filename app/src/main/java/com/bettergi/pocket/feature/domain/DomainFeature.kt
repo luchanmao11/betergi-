@@ -3,7 +3,6 @@ package com.bettergi.pocket.feature.domain
 import com.bettergi.pocket.feature.daily.DailyStage
 import com.bettergi.pocket.input.ActionEmitter
 import com.bettergi.pocket.input.ClickAction
-import com.bettergi.pocket.input.HoldAction
 import com.bettergi.pocket.input.SwipeAction
 import com.bettergi.pocket.overlay.OverlayWindowController
 import com.bettergi.pocket.recognition.CaptureContent
@@ -31,6 +30,7 @@ class DomainFeature(
     private val overlay: OverlayWindowController,
     private val rounds: Int = 3,
     private val onFinished: () -> Unit = {},
+    private val holdForward: (Long) -> Boolean = { false },
 ) : TriggerFeature {
 
     override val key: String = "Domain"
@@ -224,15 +224,8 @@ class DomainFeature(
     /** 按住摇杆向前走一小段，再进入下一阶段。 */
     private fun walkForward(actions: ActionEmitter, now: Long, next: Phase, label: String) {
         overlay.log("[副本] $label")
-        if (screenWidth > 0 && screenHeight > 0) {
-            actions.emit(
-                HoldAction(
-                    x = (screenWidth * JOYSTICK_X).toInt(),
-                    y = (screenHeight * JOYSTICK_Y).toInt(),
-                    durationMs = WALK_MS,
-                ),
-            )
-        }
+        val ok = holdForward(WALK_MS)
+        if (!ok) overlay.log("[副本] 前摇杆不可用（未标定或无障碍断开）")
         nextActAtMs = now + WALK_WAIT_MS
         phase = next
     }
@@ -343,8 +336,6 @@ class DomainFeature(
         private const val RETRY_WAIT_MS = 1500L
         private const val SCROLL_WAIT_MS = 900L
         private const val MAX_TRIES = 6
-        private const val JOYSTICK_X = 0.10f
-        private const val JOYSTICK_Y = 0.76f
         private const val WALK_MS = 650L
         private const val WALK_WAIT_MS = 1600L
         private const val MAX_SCROLL = 4

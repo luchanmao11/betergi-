@@ -156,6 +156,9 @@ class TriggerForegroundService : Service() {
                     assets = recognitionAssets,
                     overlay = overlayController,
                     onFinished = { advanceDomain() },
+                    holdForward = { ms ->
+                        if (::pathingController.isInitialized) pathingController.holdForwardFor(ms) else false
+                    },
                 ),
                 AutoFightFeature(overlayController),
                 AutoQuestFeature(

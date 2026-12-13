@@ -1,5 +1,8 @@
 package com.bettergi.pocket.pathing
 
+import android.os.Handler
+import android.os.Looper
+
 import android.os.Build
 import com.bettergi.pocket.input.InputAccessibilityService
 import com.bettergi.pocket.pathing.executor.LocationReadout
@@ -97,6 +100,32 @@ class PathingController(
                 return
             }
             startRouteLocked()
+        }
+    }
+
+    /**
+     * 按住前摇杆一小段（副本传送/进本后向前走几步用）。
+     * 复用路线执行器的摇杆标定，避免自己算坐标推成斜向。
+     */
+    fun holdForwardFor(durationMs: Long): Boolean {
+        return try {
+            val prerequisites = checkRoutePrerequisites()
+            val layout = prerequisites.layout
+            val size = prerequisites.size
+            if (layout == null || size == null) {
+                log("前摇杆不可用：${prerequisites.result.reason ?: "未标定"}")
+                return false
+            }
+            val input = GameInput(layout, size.first, size.second, touch)
+            if (!input.holdForward().succeeded) {
+                log("前摇杆按下失败")
+                return false
+            }
+            Handler(Looper.getMainLooper()).postDelayed({ input.releasePad() }, durationMs)
+            true
+        } catch (e: Exception) {
+            log("前摇杆按住失败：${e.message ?: e.javaClass.simpleName}")
+            false
         }
     }
 
