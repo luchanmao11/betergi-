@@ -69,6 +69,7 @@ class AutoQuestFeature(
     @Volatile
     private var lastBookScanAtMs = 0L
     private var katherineDialogueOpen = false
+    private var lastPromptClickAtMs = 0L
     private var lastScreenWidth = 0
     private var lastScreenHeight = 0
 
@@ -76,7 +77,7 @@ class AutoQuestFeature(
     private val missingTemplates = HashSet<String>()
 
     override fun isEnabled(settings: TriggerSettings): Boolean {
-        val on = settings.screenShareEnabled && settings.autoQuestEnabled &&
+        val on = settings.screenShareEnabled && settings.autoQuestEnabled && settings.autoCommissionEnabled &&
             DailyStage.current == DailyStage.Stage.COMMISSION
         if (!on) {
             if (navigationStarted) {
@@ -235,16 +236,19 @@ class AutoQuestFeature(
             return true
         }
 
-        // 还没进对话：点凯瑟琳头顶的交互气泡。
-        if (tapIfFound(content, "KatherinePrompt", actions)) {
+        // 还没进对话：点凯瑟琳头顶的交互气泡（只点一次）。
+        if (!katherineDialogueOpen && tapIfFound(content, "KatherinePrompt", actions)) {
             state = QuestState.IN_KATHERINE_TALK
             katherineDialogueOpen = true
+            lastPromptClickAtMs = now
             overlay.log("[委托] 点击凯瑟琳")
             return true
         }
 
         // 对话里没有目标选项时，点屏幕下方推进旁白（与自动对话的快速跳过一致）。
-        if (katherineDialogueOpen && lastScreenWidth > 0 && lastScreenHeight > 0) {
+        if (katherineDialogueOpen && now - lastPromptClickAtMs > PROMPT_GRACE_MS &&
+            lastScreenWidth > 0 && lastScreenHeight > 0
+        ) {
             val (x, y) = screenBottomCenter(lastScreenWidth, lastScreenHeight)
             actions.emit(ClickAction(x, y))
             overlay.log("[委托] 对话继续 ($x, $y)")
@@ -314,6 +318,7 @@ class AutoQuestFeature(
     }
 
     companion object {
+        private const val PROMPT_GRACE_MS = 2500L
         const val TASK_NAME = "AutoQuest"
         const val COOLDOWN_MS = 1200L
         const val SCAN_INTERVAL_MS = 400L
