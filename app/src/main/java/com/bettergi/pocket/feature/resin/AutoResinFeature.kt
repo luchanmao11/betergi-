@@ -8,6 +8,7 @@ import com.bettergi.pocket.recognition.RecognitionAssets
 import com.bettergi.pocket.recognition.area.Region
 import com.bettergi.pocket.settings.TriggerSettings
 import com.bettergi.pocket.feature.daily.DailyStage
+import com.bettergi.pocket.feature.domain.ScreenOcr
 import com.bettergi.pocket.trigger.DialogueGate
 import com.bettergi.pocket.trigger.FeatureTick
 import com.bettergi.pocket.trigger.TriggerFeature
@@ -79,7 +80,8 @@ class AutoResinFeature(
         }
 
         if (!arrived) {
-            val atBench = found(content, "CraftEntry") || found(content, "CraftButton")
+            val atBench = found(content, "CraftEntry") || found(content, "CraftButton") ||
+                ScreenOcr.findText(content, ScreenOcr.CRAFT_PROMPT_ROI, "合成") != null
             if (atBench) {
                 arrived = true
             } else if (navAttempts >= MAX_NAV_ATTEMPTS) {
@@ -147,7 +149,16 @@ class AutoResinFeature(
             return false
         }
 
-        // 站在合成台旁：点「合成」交互
+        // 站在合成台旁：优先用 OCR 找「合成」气泡（模板受背景影响容易失配）
+        val prompt = ScreenOcr.findText(content, ScreenOcr.CRAFT_PROMPT_ROI, "合成")
+        if (prompt != null) {
+            val (px, py) = prompt.centerOnNativeCapture()
+            actions.emit(ClickAction(px, py))
+            overlay.log("[树脂] 打开合成台（OCR）")
+            recipeSelected = false
+            loggedState = false
+            return true
+        }
         if (tapIfFound(content, "CraftEntry", actions)) {
             overlay.log("[树脂] 打开合成台")
             recipeSelected = false

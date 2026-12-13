@@ -16,8 +16,11 @@ object ScreenOcr {
     /** 冒险之证左侧导航栏（1920×1080 参考）。 */
     val BOOK_NAV_ROI = IntRect(x = 60, y = 180, width = 420, height = 640)
 
-    /** 冒险之证右侧列表区域。 */
-    val BOOK_LIST_ROI = IntRect(x = 760, y = 100, width = 850, height = 760)
+    /** 冒险之证右侧列表区域（含秘境名称左半部分）。 */
+    val BOOK_LIST_ROI = IntRect(x = 600, y = 90, width = 1060, height = 780)
+
+    /** 合成台旁的「合成」交互气泡区域（右中偏下）。 */
+    val CRAFT_PROMPT_ROI = IntRect(x = 900, y = 280, width = 1000, height = 520)
 
     /** 屏幕右半部分（详情页/传送按钮）。 */
     val RIGHT_HALF_ROI = IntRect(x = 900, y = 100, width = 1000, height = 860)

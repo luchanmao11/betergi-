@@ -38,7 +38,8 @@ class DomainFeature(
     private var screenHeight = 0
 
     override fun isEnabled(settings: TriggerSettings): Boolean =
-        settings.screenShareEnabled && settings.autoQuestEnabled && DailyStage.current == DailyStage.Stage.DOMAIN
+        settings.screenShareEnabled && settings.autoQuestEnabled && settings.autoDomainEnabled &&
+            DailyStage.current == DailyStage.Stage.DOMAIN
 
     override fun onTick(tick: FeatureTick, settings: TriggerSettings, actions: ActionEmitter) {
         val content = tick.content ?: return
@@ -93,7 +94,7 @@ class DomainFeature(
     }
 
     private fun findDomainRow(content: CaptureContent, actions: ActionEmitter, now: Long) {
-        val row = ScreenOcr.findText(content, ScreenOcr.BOOK_LIST_ROI, DOMAIN_NAME)
+        val row = ScreenOcr.findText(content, ScreenOcr.BOOK_LIST_ROI, DOMAIN_NAME, "冰河", "逆悬")
         if (row != null) {
             tapRegion(row, actions)
             overlay.log("[副本] 选中 $DOMAIN_NAME")
