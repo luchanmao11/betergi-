@@ -95,6 +95,15 @@ class DomainFeature(
     }
 
     private fun findDomainRow(content: CaptureContent, actions: ActionEmitter, now: Long) {
+        // 秘境列表里「逆悬的冰河」固定是第一个：先按第一行模板点，命中率最高。
+        val firstRow = find(content, "FirstDomainRow")
+        if (firstRow != null) {
+            tapRegion(firstRow, actions)
+            overlay.log("[副本] 模板命中第一行：$DOMAIN_NAME")
+            nextActAtMs = now + UI_WAIT_MS
+            phase = Phase.DETAIL
+            return
+        }
         val row = ScreenOcr.findText(content, ScreenOcr.BOOK_LIST_ROI, DOMAIN_NAME, "冰河", "逆悬")
         if (row == null && tries == 0) {
             PocketLog.i(TAG, "秘境列表 OCR：" + ScreenOcr.dumpLines(content, ScreenOcr.BOOK_LIST_ROI))
