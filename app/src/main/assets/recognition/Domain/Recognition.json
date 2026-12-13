@@ -11,39 +11,29 @@
       "template": "start_challenge.png",
       "threshold": 0.8
     },
-    "DomainStart": {
-      "type": "TemplateMatch",
-      "template": "launch.png",
-      "threshold": 0.8
-    },
-    "ClaimReward": {
-      "type": "TemplateMatch",
-      "template": "claim_reward.png",
-      "threshold": 0.8
-    },
-    "ResinChoice": {
-      "type": "TemplateMatch",
-      "template": "resin_choice.png",
-      "threshold": 0.8
-    },
-    "ClaimConfirm": {
-      "type": "TemplateMatch",
-      "template": "claim_confirm.png",
-      "threshold": 0.8
-    },
     "AgainButton": {
       "type": "TemplateMatch",
-      "template": "again_button.png",
+      "template": "continue_button.png",
       "threshold": 0.8
     },
     "ExitDomain": {
       "type": "TemplateMatch",
-      "template": "exit_domain.png",
+      "template": "exit_button.png",
       "threshold": 0.8
     },
     "DomainLeyline": {
       "type": "TemplateMatch",
       "template": "leyline.png",
+      "threshold": 0.8
+    },
+    "ClaimPrompt": {
+      "type": "TemplateMatch",
+      "template": "claim_prompt.png",
+      "threshold": 0.8
+    },
+    "UseButton": {
+      "type": "TemplateMatch",
+      "template": "use_button.png",
       "threshold": 0.8
     }
   }
