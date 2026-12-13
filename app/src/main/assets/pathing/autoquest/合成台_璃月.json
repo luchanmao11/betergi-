@@ -28,7 +28,7 @@
       "id": 3,
       "x": 266.3046875,
       "y": -653.61328125,
-      "type": "target",
+      "type": "path",
       "move_mode": "walk",
       "action": ""
     }
