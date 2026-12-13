@@ -75,6 +75,12 @@ class DomainFeature(
             overlay.log("[副本] 已到副本入口")
         }
 
+        // 已经站在副本界面（地脉异常标记可见）
+        if (!arrived && found(content, "DomainLeyline")) {
+            arrived = true
+            overlay.log("[副本] 已到副本界面")
+        }
+
         // 进入 → 确认 → 开始战斗
         if (tapIfFound(content, "DomainEnter", actions)) {
             overlay.log("[副本] 点击进入")
@@ -124,6 +130,9 @@ class DomainFeature(
         missingTemplates = true
         onFinished()
     }
+
+    private fun found(content: CaptureContent, name: String): Boolean =
+        find(content, name) != null
 
     private fun tapIfFound(content: CaptureContent, name: String, actions: ActionEmitter): Boolean {
         val region = find(content, name) ?: return false

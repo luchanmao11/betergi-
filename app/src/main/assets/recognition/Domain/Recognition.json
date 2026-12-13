@@ -3,17 +3,17 @@
   "objects": {
     "DomainEnter": {
       "type": "TemplateMatch",
-      "template": "domain_enter.png",
+      "template": "solo_challenge.png",
       "threshold": 0.8
     },
     "DomainConfirm": {
       "type": "TemplateMatch",
-      "template": "domain_confirm.png",
+      "template": "start_challenge.png",
       "threshold": 0.8
     },
     "DomainStart": {
       "type": "TemplateMatch",
-      "template": "domain_start.png",
+      "template": "launch.png",
       "threshold": 0.8
     },
     "ClaimReward": {
@@ -39,6 +39,11 @@
     "ExitDomain": {
       "type": "TemplateMatch",
       "template": "exit_domain.png",
+      "threshold": 0.8
+    },
+    "DomainLeyline": {
+      "type": "TemplateMatch",
+      "template": "leyline.png",
       "threshold": 0.8
     }
   }
