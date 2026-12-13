@@ -133,6 +133,18 @@ class DomainFeature(
     }
 
     private fun tapTeleport(content: CaptureContent, actions: ActionEmitter, now: Long) {
+        // 副本右侧的定位图钉就是「传送」按钮；每行都有，取最上面的（第一行）那个。
+        val pins = findMulti(content, "DomainTeleportPin")
+        if (pins.isNotEmpty()) {
+            val top = pins.minByOrNull { it.y }
+            if (top != null) {
+                tapRegion(top, actions)
+                overlay.log("[副本] 点击传送（图钉）")
+                nextActAtMs = now + UI_WAIT_MS
+                phase = Phase.TELEPORT
+                return
+            }
+        }
         val teleport = ScreenOcr.findText(content, ScreenOcr.RIGHT_HALF_ROI, "传送")
             ?: ScreenOcr.findText(content, FULL_ROI, "传送")
         if (teleport != null) {

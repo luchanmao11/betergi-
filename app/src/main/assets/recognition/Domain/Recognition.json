@@ -40,6 +40,11 @@
       "type": "TemplateMatch",
       "template": "domain_first_row.png",
       "threshold": 0.8
+    },
+    "DomainTeleportPin": {
+      "type": "TemplateMatch",
+      "template": "domain_teleport_pin.png",
+      "threshold": 0.8
     }
   }
 }
