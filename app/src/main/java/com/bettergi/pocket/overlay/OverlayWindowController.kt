@@ -611,7 +611,18 @@ class OverlayWindowController(
             panel.scaleY = 0.84f
             panel.visibility = View.VISIBLE
             root.post {
-                params?.let { ensurePanelOnScreen(it) }
+                panel.post {
+                    params?.let { p ->
+                        val screen = screenSize()
+                        val safe = if (expanded) safeBounds() else android.graphics.Rect(0, 0, screen.first, screen.second)
+                        val pw = panel.width.takeIf { it > 0 } ?: dp(300)
+                        val ph = panel.height.takeIf { it > 0 } ?: dp(420)
+                        p.x = p.x.coerceIn(safe.left, (safe.right - pw).coerceAtLeast(safe.left))
+                        p.y = p.y.coerceIn(safe.top, (safe.bottom - ph).coerceAtLeast(safe.top))
+                        updateLayout(p)
+                        persistPosition(p)
+                    }
+                }
                 applyPanelPivot(panel)
                 bubble.animate()
                     .alpha(0f)
@@ -1289,8 +1300,9 @@ class OverlayWindowController(
         val view = rootView ?: return
         val screen = screenSize()
         val safe = if (expanded) safeBounds() else android.graphics.Rect(0, 0, screen.first, screen.second)
-        val width = if (view.width > 0) view.width else dp(48)
-        val height = if (view.height > 0) view.height else dp(48)
+        val expandedView = if (expanded) panelView else null
+        val width = (expandedView?.width?.takeIf { it > 0 } ?: view.width.takeIf { it > 0 } ?: dp(48))
+        val height = (expandedView?.height?.takeIf { it > 0 } ?: view.height.takeIf { it > 0 } ?: dp(48))
         lp.x = lp.x.coerceIn(safe.left, (safe.right - width).coerceAtLeast(safe.left))
         lp.y = lp.y.coerceIn(safe.top, (safe.bottom - height).coerceAtLeast(safe.top))
         updateLayout(lp)
