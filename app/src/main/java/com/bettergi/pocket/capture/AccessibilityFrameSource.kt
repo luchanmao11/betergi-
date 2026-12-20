@@ -1,40 +1,45 @@
 package com.bettergi.pocket.capture
 
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.os.SystemClock
 import com.bettergi.pocket.input.InputAccessibilityService
 import com.bettergi.pocket.util.PocketLog
 import org.opencv.android.Utils
 import org.opencv.core.Mat
-import java.util.concurrent.ExecutorService
+import java.io.File
 import java.util.concurrent.Executors
 
 /**
- * 无 Root 全自动模式的取帧源：用无障碍的 takeScreenshot（Android 11+），
- * 不需要「共享屏幕」授权弹窗，直接拿 HardwareBuffer 转 BGR 帧。
+ * 无 Root 全自动模式的取帧源。
  *
- * 系统对 takeScreenshot 有限流，这里按固定间隔轮询并只保留最新一帧。
+ * 无障碍服务运行在 `:a11y` 进程，takeScreenshot 只能在那个进程里调用，
+ * 所以由 `:a11y` 进程定时截帧写缓存文件，本进程（主进程）按文件时间戳读最新帧。
  */
 class AccessibilityFrameSource(
+    private val cacheDir: File,
     private val onError: (String) -> Unit = {},
 ) {
 
-    private val executor: ExecutorService = Executors.newSingleThreadExecutor()
+    private val executor = Executors.newSingleThreadExecutor()
     private val lock = Any()
 
     private var running = false
     private var latest: CapturedBgrFrame? = null
     private var sequence = 0L
-    private var lastRequestAt = 0L
+    private var lastModified = 0L
     private var lastErrorAt = 0L
+
+    private val frameFile = File(cacheDir, "a11y_frame.jpg")
 
     fun start() {
         synchronized(lock) {
             if (running) return
             running = true
         }
-        PocketLog.i(TAG, "无障碍取帧启动")
-        schedule()
+        PocketLog.i(TAG, "无障碍取帧启动（文件转发）")
+        InputAccessibilityService.setFrameCaptureEnabled(true)
+        executor.execute { pollLoop() }
     }
 
     fun stop() {
@@ -43,7 +48,9 @@ class AccessibilityFrameSource(
             latest?.bgr?.release()
             latest = null
             sequence = 0L
+            lastModified = 0L
         }
+        InputAccessibilityService.setFrameCaptureEnabled(false)
         PocketLog.i(TAG, "无障碍取帧停止")
     }
 
@@ -64,37 +71,22 @@ class AccessibilityFrameSource(
         }
     }
 
-    private fun schedule() {
-        if (!isRunning()) return
-        val now = SystemClock.elapsedRealtime()
-        val wait = (INTERVAL_MS - (now - lastRequestAt)).coerceAtLeast(0L)
-        executor.execute {
-            if (wait > 0) Thread.sleep(wait)
-            if (!isRunning()) return@execute
-            request()
-            if (isRunning()) {
-                schedule()
+    private fun pollLoop() {
+        while (true) {
+            synchronized(lock) { if (!running) return }
+            try {
+                readFrameIfNew()
+            } catch (e: Exception) {
+                reportError("读取无障碍帧失败：" + (e.message ?: e.javaClass.simpleName))
             }
+            Thread.sleep(POLL_MS)
         }
     }
 
-    private fun request() {
-        lastRequestAt = SystemClock.elapsedRealtime()
-        if (!InputAccessibilityService.isConnected()) {
-            reportError("无障碍未连接，无法取帧")
-            return
-        }
-        val accepted = InputAccessibilityService.requestScreenshot { bitmap ->
-            if (bitmap == null) {
-                reportError("takeScreenshot 返回空")
-                return@requestScreenshot
-            }
-            executor.execute { publish(bitmap) }
-        }
-        if (!accepted) reportError("takeScreenshot 请求失败")
-    }
-
-    private fun publish(bitmap: Bitmap) {
+    private fun readFrameIfNew() {
+        val modified = frameFile.lastModified()
+        if (modified <= lastModified || modified <= 0L) return
+        val bitmap = BitmapFactory.decodeFile(frameFile.absolutePath) ?: return
         try {
             val mat = Mat()
             Utils.bitmapToMat(bitmap, mat)
@@ -105,6 +97,7 @@ class AccessibilityFrameSource(
                 }
                 latest?.bgr?.release()
                 sequence++
+                lastModified = modified
                 latest = CapturedBgrFrame(bitmap.width, bitmap.height, mat, sequence)
                 if (sequence == 1L) {
                     PocketLog.i(TAG, "无障碍首帧=${bitmap.width}x${bitmap.height}")
@@ -125,7 +118,7 @@ class AccessibilityFrameSource(
 
     companion object {
         private const val TAG = "BetterGI.A11yCapture"
-        private const val INTERVAL_MS = 400L
+        private const val POLL_MS = 250L
         private const val ERROR_LOG_MS = 5000L
     }
 }

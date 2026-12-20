@@ -20,6 +20,8 @@ import android.accessibilityservice.AccessibilityService.ScreenshotResult
 import android.widget.Toast
 import com.bettergi.pocket.genshin.GenshinPackages
 import com.bettergi.pocket.util.PocketLog
+import java.io.File
+import java.io.FileOutputStream
 
 class InputAccessibilityService : AccessibilityService() {
     private var composer: GestureComposer? = null
@@ -28,6 +30,11 @@ class InputAccessibilityService : AccessibilityService() {
         composer = GestureComposer(this)
         instance = this
         Log.i(TAG, "accessibility service connected")
+        PocketLog.i(
+            TAG,
+            "无障碍服务已连接，capabilities=0x" +
+                Integer.toHexString(serviceInfo?.capabilities ?: 0),
+        )
         notifyStateChanged()
     }
 
@@ -52,6 +59,72 @@ class InputAccessibilityService : AccessibilityService() {
         composer?.releaseAll()
     }
 
+    @Volatile
+    private var frameCaptureEnabled = false
+    private var frameThread: Thread? = null
+
+    private fun setFrameCaptureLocal(enabled: Boolean): Boolean {
+        frameCaptureEnabled = enabled
+        if (enabled) startFrameLoop() else stopFrameLoop()
+        PocketLog.i(TAG, "无障碍截帧循环=" + enabled)
+        return true
+    }
+
+    private fun startFrameLoop() {
+        if (frameThread != null) return
+        frameThread = Thread {
+            while (frameCaptureEnabled) {
+                captureFrameToCache()
+                try {
+                    Thread.sleep(350L)
+                } catch (_: InterruptedException) {
+                    return@Thread
+                }
+            }
+            frameThread = null
+        }.also {
+            it.isDaemon = true
+            it.name = "a11y-frame"
+            it.start()
+        }
+    }
+
+    private fun stopFrameLoop() {
+        frameThread?.interrupt()
+        frameThread = null
+    }
+
+    private fun captureFrameToCache() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return
+        try {
+            takeScreenshot(Display.DEFAULT_DISPLAY, mainExecutor, object : TakeScreenshotCallback {
+                override fun onSuccess(screenshot: ScreenshotResult) {
+                    val buffer = screenshot.hardwareBuffer
+                    val bitmap = Bitmap.wrapHardwareBuffer(buffer, screenshot.colorSpace)
+                    val copy = bitmap?.copy(Bitmap.Config.ARGB_8888, false)
+                    buffer.close()
+                    if (copy != null) {
+                        try {
+                            val dir = applicationContext.cacheDir
+                            val target = File(dir, "a11y_frame.jpg")
+                            val tmp = File(dir, "a11y_frame.tmp")
+                            FileOutputStream(tmp).use { copy.compress(Bitmap.CompressFormat.JPEG, 72, it) }
+                            tmp.renameTo(target)
+                        } finally {
+                            copy.recycle()
+                        }
+                    }
+                }
+
+                override fun onFailure(errorCode: Int) {
+                    PocketLog.w(TAG, "takeScreenshot onFailure=$errorCode")
+                }
+            })
+        } catch (e: Exception) {
+            PocketLog.w(TAG, "takeScreenshot 异常：" + (e.message ?: e.javaClass.simpleName))
+        }
+    }
+
     private fun clearInstance() {
         if (instance === this) {
             composer?.releaseAll()
@@ -66,6 +139,7 @@ class InputAccessibilityService : AccessibilityService() {
     private fun captureScreenshot(callback: (Bitmap?) -> Unit): Boolean {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return false
         return try {
+            // API 30+ 的 takeScreenshot 返回 void：调用成功即视为已受理，失败通过 onFailure 回调。
             takeScreenshot(Display.DEFAULT_DISPLAY, mainExecutor, object : TakeScreenshotCallback {
                 override fun onSuccess(screenshot: ScreenshotResult) {
                     val buffer = screenshot.hardwareBuffer
@@ -76,6 +150,7 @@ class InputAccessibilityService : AccessibilityService() {
                 }
 
                 override fun onFailure(errorCode: Int) {
+                    PocketLog.w(TAG, "takeScreenshot onFailure：code=" + errorCode)
                     callback(null)
                 }
             })
@@ -98,6 +173,7 @@ class InputAccessibilityService : AccessibilityService() {
         const val ACTION_STATE_CHANGED = "com.bettergi.pocket.action.ACCESSIBILITY_CHANGED"
         private const val AUTHORITY_SUFFIX = ".a11y"
         private const val METHOD_STATUS = "status"
+        private const val METHOD_FRAME_CAPTURE = "frame.capture"
         private const val METHOD_CLICK = "click"
         private const val METHOD_PAD_HOLD = "pad.hold"
         private const val METHOD_PAD_RELEASE = "pad.release"
@@ -108,6 +184,7 @@ class InputAccessibilityService : AccessibilityService() {
         private const val METHOD_PINCH = "pinch"
         private const val KEY_START_SPAN = "start_span"
         private const val KEY_END_SPAN = "end_span"
+        private const val KEY_ENABLED = "enabled"
         private const val METHOD_DRAG_BEGIN = "drag.begin"
         private const val METHOD_DRAG_STEP = "drag.step"
         private const val METHOD_DRAG_END = "drag.end"
@@ -129,6 +206,12 @@ class InputAccessibilityService : AccessibilityService() {
         private var instance: InputAccessibilityService? = null
 
         /** 回桌面（用于每日流水线结束时退出游戏界面）。 */
+        /** 开关 :a11y 进程里的定时截帧（写缓存文件供主进程读取）。 */
+        fun setFrameCaptureEnabled(enabled: Boolean): Boolean =
+            instance?.let { okBundle(it.setFrameCaptureLocal(enabled)).getBoolean(KEY_OK, false) }
+                ?: (remoteCall(METHOD_FRAME_CAPTURE, Bundle().apply { putBoolean(KEY_ENABLED, enabled) })
+                    ?.getBoolean(KEY_OK, false) == true)
+
         /** 请求一帧无障碍截图；成功进入回调时返回 true。 */
         fun requestScreenshot(callback: (Bitmap?) -> Unit): Boolean =
             instance?.captureScreenshot(callback) ?: false
@@ -299,6 +382,7 @@ class InputAccessibilityService : AccessibilityService() {
 
         fun handleBridgeCall(method: String, extras: Bundle?): Bundle {
             return when (method) {
+                METHOD_FRAME_CAPTURE -> okBundle(instance?.setFrameCaptureLocal(extras?.getBoolean(KEY_ENABLED) == true) == true)
                 METHOD_STATUS -> Bundle().apply {
                     putBoolean(KEY_CONNECTED, instance != null)
                     putString(KEY_LAST_PACKAGE, lastAppPackage)

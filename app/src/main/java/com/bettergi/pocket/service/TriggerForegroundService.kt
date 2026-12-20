@@ -77,6 +77,16 @@ class TriggerForegroundService : Service() {
     private var lastObservedSettings: TriggerSettings? = null
     private var accessibilityFrames: AccessibilityFrameSource? = null
 
+    /** 无障碍可能晚于开机就绪：定时重试启动取帧。 */
+    private val fullAutoRetry = object : Runnable {
+        override fun run() {
+            if (settingsRepository.get().fullAutoEnabled && accessibilityFrames?.isRunning() != true) {
+                startFullAutoCapture()
+            }
+            mainHandler.postDelayed(this, FULL_AUTO_RETRY_MS)
+        }
+    }
+
     @Volatile
     private var requestingCapturePermission = false
 
@@ -94,7 +104,7 @@ class TriggerForegroundService : Service() {
         }
         autoQuestWasEnabled = settings.autoQuestEnabled
         handleModuleToggle(settings)
-        if (settings.screenShareEnabled) {
+        if (settings.screenShareEnabled || settings.fullAutoEnabled) {
             if (settings.fullAutoEnabled) {
                 startFullAutoCapture()
             } else {
@@ -185,15 +195,21 @@ class TriggerForegroundService : Service() {
         )
         if (BuildConfig.PATHING_ENABLED) initializePathing()
         mainHandler.postDelayed(dailyExitWatch, DAILY_EXIT_POLL_MS)
-        accessibilityFrames = AccessibilityFrameSource { message ->
+        accessibilityFrames = AccessibilityFrameSource(applicationContext.cacheDir) { message ->
             if (::overlayController.isInitialized) overlayController.log("[全自动] $message")
         }
         captureController.attachAccessibilitySource(accessibilityFrames)
         settingsRepository.addListener(settingsListener)
         val initial = settingsRepository.get()
         PocketLog.i(TAG, "全自动检查：enabled=" + initial.fullAutoEnabled + " share=" + initial.screenShareEnabled)
-        if (initial.fullAutoEnabled && initial.screenShareEnabled) {
+        if (initial.fullAutoEnabled) {
+            if (!initial.screenShareEnabled) {
+                runCatching { settingsRepository.setScreenShareEnabled(true) }
+            }
             mainHandler.postDelayed({ bootAutoStart() }, 1500L)
+        }
+        if (initial.fullAutoEnabled) {
+            mainHandler.postDelayed(fullAutoRetry, FULL_AUTO_RETRY_MS)
         }
         runCatching { genshinLaunchMonitor.start() }.onFailure {
             PocketLog.w(TAG, "原神启动监视器启动失败：" + (it.message ?: it.javaClass.simpleName))
@@ -395,7 +411,10 @@ class TriggerForegroundService : Service() {
     /** 开机/重启后的全自动链路：亮屏 → 启动原神 → 开始取帧。 */
     private fun bootAutoStart() {
         val settings = settingsRepository.get()
-        if (!settings.fullAutoEnabled || !settings.screenShareEnabled) return
+        if (!settings.fullAutoEnabled) return
+        if (!settings.screenShareEnabled) {
+            runCatching { settingsRepository.setScreenShareEnabled(true) }
+        }
         PocketLog.i(TAG, "全自动模式：开机自启，准备取帧")
         wakeScreen()
         startFullAutoCapture()
@@ -729,6 +748,7 @@ class TriggerForegroundService : Service() {
 
         /** 内置凯瑟琳路线：assets/pathing/autoquest/ 下的冒险家协会路线。 */
         private const val DAILY_EXIT_POLL_MS = 2000L
+        private const val FULL_AUTO_RETRY_MS = 3000L
         private const val KATHERINE_ROUTE_ASSET = "pathing/autoquest/冒险家协会_璃月.json"
         private const val RESIN_ROUTE_ASSET = "pathing/autoquest/合成台_璃月.json"
         /** 修改内置路线后递增，强制覆盖旧的自动释放文件。 */
