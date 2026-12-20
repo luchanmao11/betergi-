@@ -19,6 +19,7 @@ import android.accessibilityservice.AccessibilityService.TakeScreenshotCallback
 import android.accessibilityservice.AccessibilityService.ScreenshotResult
 import android.widget.Toast
 import com.bettergi.pocket.genshin.GenshinPackages
+import com.bettergi.pocket.util.PocketLog
 
 class InputAccessibilityService : AccessibilityService() {
     private var composer: GestureComposer? = null
@@ -81,6 +82,7 @@ class InputAccessibilityService : AccessibilityService() {
             true
         } catch (e: Exception) {
             Log.w(TAG, "takeScreenshot failed", e)
+            PocketLog.w(TAG, "takeScreenshot 失败：" + (e.message ?: e.javaClass.simpleName))
             false
         }
     }

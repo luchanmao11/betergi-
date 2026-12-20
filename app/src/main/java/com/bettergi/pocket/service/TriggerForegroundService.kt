@@ -190,10 +190,13 @@ class TriggerForegroundService : Service() {
         }
         captureController.attachAccessibilitySource(accessibilityFrames)
         settingsRepository.addListener(settingsListener)
-        genshinLaunchMonitor.start()
         val initial = settingsRepository.get()
+        PocketLog.i(TAG, "全自动检查：enabled=" + initial.fullAutoEnabled + " share=" + initial.screenShareEnabled)
         if (initial.fullAutoEnabled && initial.screenShareEnabled) {
-            mainHandler.postDelayed({ bootAutoStart() }, 1200L)
+            mainHandler.postDelayed({ bootAutoStart() }, 1500L)
+        }
+        runCatching { genshinLaunchMonitor.start() }.onFailure {
+            PocketLog.w(TAG, "原神启动监视器启动失败：" + (it.message ?: it.javaClass.simpleName))
         }
     }
 
