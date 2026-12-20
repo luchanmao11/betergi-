@@ -21,6 +21,7 @@ class BootReceiver : BroadcastReceiver() {
         runCatching { PocketLog.init(context.applicationContext) }
         runCatching { PocketLog.i(TAG, "开机自启：启动服务，等待用户授权共享屏幕") }
         runCatching { wakeScreen(context) }
+        runCatching { AutoStartJobService.schedule(context) }
         runCatching {
             val service = Intent(context, TriggerForegroundService::class.java).apply {
                 action = TriggerForegroundService.ACTION_START

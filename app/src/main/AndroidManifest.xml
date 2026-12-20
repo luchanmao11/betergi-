@@ -53,6 +53,11 @@
             android:name="BaiduMobAd_EXCEPTION_LOG"
             android:value="false" />
 
+        <service
+            android:name=".feature.daily.AutoStartJobService"
+            android:exported="false"
+            android:permission="android.permission.BIND_JOB_SERVICE" />
+
         <receiver
             android:name=".feature.daily.BootReceiver"
             android:exported="true"

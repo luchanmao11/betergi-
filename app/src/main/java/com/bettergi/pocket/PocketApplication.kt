@@ -17,6 +17,7 @@ import java.io.File
 class PocketApplication : Application() {
     override fun onCreate() {
         super.onCreate()
+        runCatching { com.bettergi.pocket.feature.daily.AutoStartJobService.schedule(this) }
         InputAccessibilityService.attach(this)
         if (currentProcessName() != packageName) return
         // 只准备主进程的统计配置；SDK 在用户授权且进入应用后才启动。
