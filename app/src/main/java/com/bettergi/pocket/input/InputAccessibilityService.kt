@@ -4,6 +4,8 @@ import android.accessibilityservice.AccessibilityService
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.graphics.Bitmap
+import android.view.Display
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -13,6 +15,8 @@ import android.os.SystemClock
 import android.provider.Settings
 import android.util.Log
 import android.view.accessibility.AccessibilityEvent
+import android.accessibilityservice.AccessibilityService.TakeScreenshotCallback
+import android.accessibilityservice.AccessibilityService.ScreenshotResult
 import android.widget.Toast
 import com.bettergi.pocket.genshin.GenshinPackages
 
@@ -54,6 +58,30 @@ class InputAccessibilityService : AccessibilityService() {
             instance = null
             lastAppPackage = null
             notifyStateChanged()
+        }
+    }
+
+    /** 无障碍自带截图（Android 11+），免 MediaProjection 授权。 */
+    private fun captureScreenshot(callback: (Bitmap?) -> Unit): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return false
+        return try {
+            takeScreenshot(Display.DEFAULT_DISPLAY, mainExecutor, object : TakeScreenshotCallback {
+                override fun onSuccess(screenshot: ScreenshotResult) {
+                    val buffer = screenshot.hardwareBuffer
+                    val bitmap = Bitmap.wrapHardwareBuffer(buffer, screenshot.colorSpace)
+                    val copy = bitmap?.copy(Bitmap.Config.ARGB_8888, false)
+                    buffer.close()
+                    callback(copy)
+                }
+
+                override fun onFailure(errorCode: Int) {
+                    callback(null)
+                }
+            })
+            true
+        } catch (e: Exception) {
+            Log.w(TAG, "takeScreenshot failed", e)
+            false
         }
     }
 
@@ -99,6 +127,10 @@ class InputAccessibilityService : AccessibilityService() {
         private var instance: InputAccessibilityService? = null
 
         /** 回桌面（用于每日流水线结束时退出游戏界面）。 */
+        /** 请求一帧无障碍截图；成功进入回调时返回 true。 */
+        fun requestScreenshot(callback: (Bitmap?) -> Unit): Boolean =
+            instance?.captureScreenshot(callback) ?: false
+
         fun pressHome(): Boolean = instance?.performGlobalAction(GLOBAL_ACTION_HOME) ?: false
 
         @Volatile

@@ -124,6 +124,8 @@ class OverlayWindowController(
     private var logToggleButton: ImageButton? = null
     private var rowAutoSkip: View? = null
     private var rowAutoPick: View? = null
+    private var switchFullAuto: SwitchCompat? = null
+    private var rowFullAuto: View? = null
     private var switchAutoQuest: SwitchCompat? = null
     private var rowAutoQuest: View? = null
     private var switchAutoMonthly: SwitchCompat? = null
@@ -196,6 +198,7 @@ class OverlayWindowController(
             switchAutoSkip?.isChecked = settings.autoSkipEnabled
             quickSkipChip?.isSelected = settings.quickSkipDialogueEnabled
             switchAutoPick?.isChecked = settings.autoPickEnabled
+            switchFullAuto?.isChecked = settings.fullAutoEnabled
             switchAutoQuest?.isChecked = settings.autoQuestEnabled
             switchAutoMonthly?.isChecked = settings.autoMonthlyCardEnabled
             switchAutoResin?.isChecked = settings.autoResinEnabled
@@ -247,6 +250,24 @@ class OverlayWindowController(
             it.visibility = if (AutoPickFeature.AVAILABLE) View.VISIBLE else View.GONE
             if (!AutoPickFeature.AVAILABLE) settingsRepository.setAutoPickEnabled(false)
         }
+        switchFullAuto = root.findViewById(R.id.overlay_switch_full_auto)
+        rowFullAuto = root.findViewById(R.id.overlay_row_full_auto)
+        switchFullAuto?.contentDescription = "全自动模式"
+        switchFullAuto?.setOnCheckedChangeListener { _, checked ->
+            if (!updatingUi) {
+                if (checked && !InputAccessibilityService.isConnected()) {
+                    InputAccessibilityService.ensureEnabled(themedContext, "全自动模式需要无障碍权限")
+                    updatingUi = true
+                    switchFullAuto?.isChecked = settingsRepository.get().fullAutoEnabled
+                    updatingUi = false
+                } else {
+                    settingsRepository.setFullAutoEnabled(checked)
+                    if (checked) settingsRepository.setScreenShareEnabled(true)
+                    BaiduAnalytics.event("full_auto_toggle", checked.toString())
+                }
+            }
+        }
+        rowFullAuto?.setOnClickListener { switchFullAuto?.toggle() }
         switchAutoQuest = root.findViewById(R.id.overlay_switch_auto_quest)
         rowAutoQuest = root.findViewById(R.id.overlay_row_auto_quest)
         switchAutoMonthly = root.findViewById(R.id.overlay_switch_auto_monthly)
@@ -514,6 +535,8 @@ class OverlayWindowController(
         logToggleButton = null
         rowAutoSkip = null
         rowAutoPick = null
+        switchFullAuto = null
+        rowFullAuto = null
         switchAutoQuest = null
         rowAutoQuest = null
         switchAutoMonthly = null

@@ -49,6 +49,30 @@ class TriggerSettingsRepository(context: Context) {
         update { it.copy(autoQuestEnabled = enabled) }
     }
 
+    fun setFullAutoEnabled(enabled: Boolean) {
+        update { it.copy(fullAutoEnabled = enabled) }
+    }
+
+    fun setAutoMonthlyCardEnabled(enabled: Boolean) {
+        update { it.copy(autoMonthlyCardEnabled = enabled) }
+    }
+
+    fun setAutoResinEnabled(enabled: Boolean) {
+        update { it.copy(autoResinEnabled = enabled) }
+    }
+
+    fun setAutoDomainEnabled(enabled: Boolean) {
+        update { it.copy(autoDomainEnabled = enabled) }
+    }
+
+    fun setAutoFightEnabled(enabled: Boolean) {
+        update { it.copy(autoFightEnabled = enabled) }
+    }
+
+    fun setAutoCommissionEnabled(enabled: Boolean) {
+        update { it.copy(autoCommissionEnabled = enabled) }
+    }
+
     private fun update(transform: (TriggerSettings) -> TriggerSettings) {
         val newValue: TriggerSettings
         synchronized(lock) {
@@ -63,7 +87,13 @@ class TriggerSettingsRepository(context: Context) {
                 .putBoolean(KEY_AUTO_SKIP, updated.autoSkipEnabled)
                 .putBoolean(KEY_QUICK_SKIP, updated.quickSkipDialogueEnabled)
                 .putBoolean(KEY_AUTO_LAUNCH_GENSHIN, updated.autoLaunchGenshinEnabled)
+                .putBoolean(KEY_FULL_AUTO, updated.fullAutoEnabled)
                 .putBoolean(KEY_AUTO_QUEST, updated.autoQuestEnabled)
+                .putBoolean(KEY_AUTO_MONTHLY, updated.autoMonthlyCardEnabled)
+                .putBoolean(KEY_AUTO_RESIN, updated.autoResinEnabled)
+                .putBoolean(KEY_AUTO_DOMAIN, updated.autoDomainEnabled)
+                .putBoolean(KEY_AUTO_FIGHT, updated.autoFightEnabled)
+                .putBoolean(KEY_AUTO_COMMISSION, updated.autoCommissionEnabled)
                 .apply()
         }
         listeners.forEach { listener ->
@@ -77,7 +107,13 @@ class TriggerSettingsRepository(context: Context) {
         autoSkipEnabled = prefs.getBoolean(KEY_AUTO_SKIP, false),
         quickSkipDialogueEnabled = prefs.getBoolean(KEY_QUICK_SKIP, true),
         autoLaunchGenshinEnabled = prefs.getBoolean(KEY_AUTO_LAUNCH_GENSHIN, false),
+        fullAutoEnabled = prefs.getBoolean(KEY_FULL_AUTO, false),
         autoQuestEnabled = prefs.getBoolean(KEY_AUTO_QUEST, false),
+        autoMonthlyCardEnabled = prefs.getBoolean(KEY_AUTO_MONTHLY, true),
+        autoResinEnabled = prefs.getBoolean(KEY_AUTO_RESIN, true),
+        autoDomainEnabled = prefs.getBoolean(KEY_AUTO_DOMAIN, true),
+        autoFightEnabled = prefs.getBoolean(KEY_AUTO_FIGHT, true),
+        autoCommissionEnabled = prefs.getBoolean(KEY_AUTO_COMMISSION, true),
     )
 
     private companion object {
@@ -87,6 +123,12 @@ class TriggerSettingsRepository(context: Context) {
         const val KEY_AUTO_SKIP = "autoSkipEnabled"
         const val KEY_QUICK_SKIP = "quickSkipDialogueEnabled"
         const val KEY_AUTO_LAUNCH_GENSHIN = "autoLaunchGenshinEnabled"
+        const val KEY_FULL_AUTO = "fullAutoEnabled"
         const val KEY_AUTO_QUEST = "autoQuestEnabled"
+        const val KEY_AUTO_MONTHLY = "autoMonthlyCardEnabled"
+        const val KEY_AUTO_RESIN = "autoResinEnabled"
+        const val KEY_AUTO_DOMAIN = "autoDomainEnabled"
+        const val KEY_AUTO_FIGHT = "autoFightEnabled"
+        const val KEY_AUTO_COMMISSION = "autoCommissionEnabled"
     }
 }

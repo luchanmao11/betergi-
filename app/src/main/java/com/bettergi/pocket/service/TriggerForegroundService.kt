@@ -5,8 +5,10 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
+import android.content.Context
 import android.content.Intent
 import android.os.Handler
+import android.os.PowerManager
 import android.os.Looper
 import android.content.pm.ServiceInfo
 import android.os.Build
@@ -17,6 +19,7 @@ import com.bettergi.pocket.BuildConfig
 import com.bettergi.pocket.MainActivity
 import com.bettergi.pocket.R
 import com.bettergi.pocket.capture.CapturePermissionActivity
+import com.bettergi.pocket.capture.AccessibilityFrameSource
 import com.bettergi.pocket.capture.ScreenCaptureController
 import com.bettergi.pocket.feature.autopick.AutoPickFeature
 import com.bettergi.pocket.feature.autoskip.AutoSkipFeature
@@ -72,6 +75,7 @@ class TriggerForegroundService : Service() {
     private val debugRecoveryRequested = java.util.concurrent.atomic.AtomicBoolean(false)
     private var autoQuestWasEnabled = false
     private var lastObservedSettings: TriggerSettings? = null
+    private var accessibilityFrames: AccessibilityFrameSource? = null
 
     @Volatile
     private var requestingCapturePermission = false
@@ -91,12 +95,16 @@ class TriggerForegroundService : Service() {
         autoQuestWasEnabled = settings.autoQuestEnabled
         handleModuleToggle(settings)
         if (settings.screenShareEnabled) {
-            if (!captureController.isRunning()) {
-                requestCapturePermission()
+            if (settings.fullAutoEnabled) {
+                startFullAutoCapture()
+            } else {
+                stopFullAutoCapture()
+                if (!captureController.isRunning()) requestCapturePermission()
             }
             engine.start()
         } else {
             stopScreenShare()
+            if (!settings.fullAutoEnabled) stopFullAutoCapture()
         }
     }
 
@@ -177,8 +185,16 @@ class TriggerForegroundService : Service() {
         )
         if (BuildConfig.PATHING_ENABLED) initializePathing()
         mainHandler.postDelayed(dailyExitWatch, DAILY_EXIT_POLL_MS)
+        accessibilityFrames = AccessibilityFrameSource { message ->
+            if (::overlayController.isInitialized) overlayController.log("[全自动] $message")
+        }
+        captureController.attachAccessibilitySource(accessibilityFrames)
         settingsRepository.addListener(settingsListener)
         genshinLaunchMonitor.start()
+        val initial = settingsRepository.get()
+        if (initial.fullAutoEnabled && initial.screenShareEnabled) {
+            mainHandler.postDelayed({ bootAutoStart() }, 1200L)
+        }
     }
 
     private fun initializePathing() {
@@ -354,6 +370,49 @@ class TriggerForegroundService : Service() {
         captureController.stop()
         overlayController.hide()
         stopForeground(STOP_FOREGROUND_REMOVE)
+    }
+
+    private fun startFullAutoCapture() {
+        val source = accessibilityFrames ?: return
+        if (!InputAccessibilityService.isConnected()) {
+            runCatching { overlayController.log("[全自动] 无障碍未连接，无法自动取帧") }
+            InputAccessibilityService.ensureEnabled(applicationContext, "全自动模式需要无障碍权限")
+            return
+        }
+        if (!source.isRunning()) {
+            source.start()
+            runCatching { overlayController.log("[全自动] 无障碍取帧已启动，无需共享屏幕") }
+        }
+    }
+
+    private fun stopFullAutoCapture() {
+        accessibilityFrames?.let { if (it.isRunning()) it.stop() }
+    }
+
+    /** 开机/重启后的全自动链路：亮屏 → 启动原神 → 开始取帧。 */
+    private fun bootAutoStart() {
+        val settings = settingsRepository.get()
+        if (!settings.fullAutoEnabled || !settings.screenShareEnabled) return
+        PocketLog.i(TAG, "全自动模式：开机自启，准备取帧")
+        wakeScreen()
+        startFullAutoCapture()
+        if (InputAccessibilityService.isGenshinInForeground() != true) {
+            runCatching {
+                genshinLauncher.launch()
+                if (::overlayController.isInitialized) overlayController.log("[全自动] 已尝试启动原神")
+            }
+        }
+    }
+
+    private fun wakeScreen() {
+        runCatching {
+            val power = getSystemService(Context.POWER_SERVICE) as? PowerManager ?: return@runCatching
+            val lock = power.newWakeLock(
+                PowerManager.SCREEN_BRIGHT_WAKE_LOCK or PowerManager.ACQUIRE_CAUSES_WAKEUP,
+                "BetterGI:AutoWake",
+            )
+            lock.acquire(15_000L)
+        }
     }
 
     private fun stopScreenShare() {

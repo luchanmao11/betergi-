@@ -51,14 +51,30 @@ class ScreenCaptureController(
     private var calibrationElapsedMs = 0L
     private val uiCalibrator by lazy { GameUiCalibrator.load(RecognitionAssets(context.assets)) }
 
-    fun isRunning(): Boolean = synchronized(lock) {
+    /** 全自动模式下的无障碍取帧源（免共享屏幕授权）。 */
+    @Volatile
+    private var accessibilitySource: AccessibilityFrameSource? = null
+
+    fun attachAccessibilitySource(source: AccessibilityFrameSource?) {
+        accessibilitySource = source
+    }
+
+    fun accessibilitySource(): AccessibilityFrameSource? = accessibilitySource
+
+    private fun projectionRunningLocked(): Boolean =
         mediaProjection != null && virtualDisplay != null && imageReader != null
+
+    fun isRunning(): Boolean = synchronized(lock) {
+        if (projectionRunningLocked()) return true
+        accessibilitySource?.hasFrame() == true
     }
 
     fun capturedSize(): Pair<Int, Int>? = synchronized(lock) {
-        val reader = imageReader ?: return null
-        if (reader.width <= 0 || reader.height <= 0) return null
-        reader.width to reader.height
+        val reader = imageReader
+        if (reader != null && reader.width > 0 && reader.height > 0) {
+            return reader.width to reader.height
+        }
+        accessibilitySource?.capturedSize()
     }
 
     fun start(resultCode: Int, data: Intent) {
@@ -116,6 +132,9 @@ class ScreenCaptureController(
      * [MediaProjection.Callback.onCapturedContentResize] 关掉仍在使用的 ImageReader。
      */
     fun acquireLatestBgr(): CapturedBgrFrame? = synchronized(lock) {
+        if (!projectionRunningLocked()) {
+            return accessibilitySource?.acquireLatest()
+        }
         val image = try {
             imageReader?.acquireLatestImage()
         } catch (_: Throwable) {

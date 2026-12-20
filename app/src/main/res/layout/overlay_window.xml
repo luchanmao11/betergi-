@@ -29,6 +29,11 @@
                         <androidx.appcompat.widget.SwitchCompat android:id="@+id/overlay_switch_enabled" android:layout_width="wrap_content" android:layout_height="wrap_content" android:contentDescription="切换功能" app:thumbTint="@color/overlay_switch_thumb" app:trackTint="@color/overlay_switch_track"/>
                     </LinearLayout>
                     <View android:layout_width="match_parent" android:layout_height="1dp" android:layout_marginStart="44dp" android:background="@color/pocket_divider"/>
+                    <LinearLayout android:id="@+id/overlay_row_full_auto" android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="44dp" android:orientation="horizontal" android:gravity="center_vertical" android:paddingHorizontal="12dp" android:paddingVertical="4dp">
+                        <ImageView android:layout_width="20dp" android:layout_height="20dp" android:layout_marginEnd="12dp" android:src="@drawable/ic_ui_bolt" app:tint="@color/pocket_text_secondary" android:importantForAccessibility="no"/>
+                        <TextView style="@style/Pocket.Text" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="全自动模式"/>
+                        <androidx.appcompat.widget.SwitchCompat android:id="@+id/overlay_switch_full_auto" android:layout_width="wrap_content" android:layout_height="wrap_content" android:contentDescription="切换全自动模式" app:thumbTint="@color/overlay_switch_thumb" app:trackTint="@color/overlay_switch_track"/>
+                    </LinearLayout>
                     <LinearLayout android:id="@+id/overlay_row_auto_skip" android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="44dp" android:orientation="horizontal" android:gravity="center_vertical" android:paddingHorizontal="12dp" android:paddingVertical="4dp">
                         <ImageView android:layout_width="20dp" android:layout_height="20dp" android:layout_marginEnd="12dp" android:src="@drawable/ic_ui_forum" app:tint="@color/pocket_text_secondary" android:importantForAccessibility="no"/>
                         <TextView style="@style/Pocket.Text" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="自动对话"/>
