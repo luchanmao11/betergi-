@@ -116,6 +116,22 @@ class DomainFeature(
             phase = Phase.PIN
             return
         }
+        // 识别不到名字时：只要列表已经加载，直接选第一个秘境（固定第一行位置）。
+        val listReady = ScreenOcr.findText(
+            content, ScreenOcr.BOOK_LIST_ROI, "概率掉落", "圣遗物", "至冬", "蒙德", "挪德卡莱",
+        ) != null
+        if (listReady) {
+            actions.emit(
+                ClickAction(
+                    (screenWidth * FIRST_ROW_X).toInt(),
+                    (screenHeight * FIRST_ROW_Y).toInt(),
+                ),
+            )
+            overlay.log("[副本] 选择第一个秘境")
+            nextActAtMs = now + UI_WAIT_MS
+            phase = Phase.PIN
+            return
+        }
         if (tries < MAX_SCROLL) {
             tries++
             val x = (screenWidth * 0.5f).toInt()
@@ -333,6 +349,9 @@ class DomainFeature(
         private const val WALK_MS = 650L
         private const val WALK_WAIT_MS = 1600L
         private const val MAX_SCROLL = 8
+        // 秘境列表第一行的相对位置（固定第一个副本）
+        private const val FIRST_ROW_X = 0.56f
+        private const val FIRST_ROW_Y = 0.25f
         private val FULL_ROI = IntRect(0, 0, 1920, 1080)
     }
 }
