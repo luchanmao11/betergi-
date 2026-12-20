@@ -105,15 +105,7 @@ class DomainFeature(
     }
 
     private fun findDomainRow(content: CaptureContent, actions: ActionEmitter, now: Long) {
-        val firstRow = find(content, "FirstDomainRow")
-        if (firstRow != null) {
-            tapRegion(firstRow, actions)
-            overlay.log("[副本] 模板命中第一行：$DOMAIN_NAME")
-            nextActAtMs = now + UI_WAIT_MS
-            phase = Phase.PIN
-            return
-        }
-        val row = ScreenOcr.findText(content, ScreenOcr.BOOK_LIST_ROI, DOMAIN_NAME, "冰河", "逆悬")
+        val row = ScreenOcr.findText(content, ScreenOcr.BOOK_LIST_ROI, DOMAIN_NAME, "影蚀", "遗伤")
         if (row == null && tries == 0) {
             PocketLog.i(TAG, "秘境列表 OCR：" + ScreenOcr.dumpLines(content, ScreenOcr.BOOK_LIST_ROI))
         }
@@ -127,11 +119,13 @@ class DomainFeature(
         if (tries < MAX_SCROLL) {
             tries++
             val x = (screenWidth * 0.5f).toInt()
+            // 前两次向下滑回到列表顶部，之后向上滑继续往下找
+            val down = tries <= 2
             actions.emit(
                 SwipeAction(
-                    x1 = x, y1 = (screenHeight * 0.32f).toInt(),
-                    x2 = x, y2 = (screenHeight * 0.72f).toInt(),
-                    durationMs = 350,
+                    x1 = x, y1 = if (down) (screenHeight * 0.32f).toInt() else (screenHeight * 0.72f).toInt(),
+                    x2 = x, y2 = if (down) (screenHeight * 0.72f).toInt() else (screenHeight * 0.32f).toInt(),
+                    durationMs = 400,
                 ),
             )
             nextActAtMs = now + SCROLL_WAIT_MS
@@ -179,7 +173,7 @@ class DomainFeature(
             phase = Phase.SOLO
             return
         }
-        val gate = ScreenOcr.findText(content, FULL_ROI, "逆悬", "冰河")
+        val gate = ScreenOcr.findText(content, FULL_ROI, DOMAIN_NAME, "影蚀", "遗伤")
         if (gate != null) {
             tapRegion(gate, actions)
             overlay.log("[副本] 点击副本入口")
@@ -329,7 +323,7 @@ class DomainFeature(
     companion object {
         const val TASK_NAME = "Domain"
         private const val TAG = "BetterGI.Domain"
-        private const val DOMAIN_NAME = "逆悬的冰河"
+        private const val DOMAIN_NAME = "影蚀的遗伤"
         private const val UI_WAIT_MS = 1200L
         private const val TELEPORT_LOAD_MS = 6000L
         private const val BATTLE_LOAD_MS = 5000L
@@ -338,7 +332,7 @@ class DomainFeature(
         private const val MAX_TRIES = 6
         private const val WALK_MS = 650L
         private const val WALK_WAIT_MS = 1600L
-        private const val MAX_SCROLL = 4
+        private const val MAX_SCROLL = 8
         private val FULL_ROI = IntRect(0, 0, 1920, 1080)
     }
 }
